@@ -1,34 +1,116 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# monitor-uptime
 
-## About Laravel
+A self-hosted uptime monitor. The goal is full feature parity with UptimeRobot, paid tiers included: every feature unlocked, no limits on monitors, intervals or history, and no upsell anywhere in the UI.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+> **Status:** early development. Monitors can be created, listed, edited and deleted, but nothing checks them yet. HTTP checks come next.
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+## Features
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Available
 
-## Learning Laravel
+- Single admin account, created from the command line (no public sign-up)
+- Login with rate limiting (5 attempts per minute), "keep me signed in", logout
+- Monitors: name, URL, check interval (30 s to 24 h), timeout, accepted status code range, follow redirects
+- Monitor list with an empty state and inline delete confirmation
+- Light and dark mode, following the system setting
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+### Roadmap
 
-## Code of Conduct
+1. **MVP:** HTTP checks with false-positive guards (required keyword, forbidden keyword, minimum body size), confirmation retries before marking a monitor down, check history with latency, incidents with their cause, uptime over selectable periods, dashboard, monitor detail page with a latency chart
+2. **Alerts:** email and [ntfy](https://ntfy.sh) when a monitor goes down or comes back up
+3. **Expirations:** SSL certificate and domain name
+4. **Status pages:** one public page per client
+5. **UptimeRobot parity:** more monitor types (keyword, ping, port, heartbeat, DNS), maintenance windows, monitor groups, bulk actions, more alert channels (Slack, Discord, Telegram, webhook), long history
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+SMS alerts are out of scope for now.
 
-## Security Vulnerabilities
+## Stack
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+- Backend: [Laravel for Rust](https://laravel.com/rust/docs) 0.2 (beta)
+- Frontend: Vue 3, [Inertia](https://inertiajs.com) v3, TypeScript, Tailwind CSS v4, Vite Plus
+- Database: PostgreSQL
+
+## Requirements
+
+- Rust 1.99 or newer
+- Node.js and npm
+- Docker (for PostgreSQL in development)
+- Optional: the `laravel` CLI. Without it, replace `laravel <command>` with `cargo run -- <command>`
+
+## Getting started
+
+Start PostgreSQL:
+
+```bash
+docker compose up -d
+```
+
+Install the frontend dependencies:
+
+```bash
+npm install
+```
+
+Create your `.env` from the example (its database URL already matches `docker-compose.yml`):
+
+```bash
+cp .env.example .env
+```
+
+Generate the application key:
+
+```bash
+laravel key:generate
+```
+
+Run the migrations:
+
+```bash
+laravel migrate
+```
+
+Create the admin account (run it again later to reset the password):
+
+```bash
+laravel user:create
+```
+
+Start the app (Rust server, queue worker and Vite, with reload on change):
+
+```bash
+npm run dev
+```
+
+Then open http://localhost:8000 and log in.
+
+## Development
+
+Run the test suite (it needs the PostgreSQL container):
+
+```bash
+cargo test
+```
+
+Check formatting and lints before committing:
+
+```bash
+cargo fmt --check
+```
+
+```bash
+cargo clippy --all-targets
+```
+
+```bash
+npm run types:check
+```
+
+```bash
+npm run check
+```
+
+Design references live in `PRODUCT.md` (product context) and `docs/design/` (page specs and logo).
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT. See [LICENSE.md](LICENSE.md).
