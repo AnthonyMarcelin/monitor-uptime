@@ -1,5 +1,5 @@
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::models::Monitor;
@@ -37,6 +37,18 @@ pub async fn index() -> laravel::Result<Page> {
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
     create!(Monitor { ..form }).await?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    update!(monitor { ..form }).await?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn destroy(monitor: Monitor) -> laravel::Result<Redirect> {
+    monitor.delete().await?;
 
     Ok(redirect!(index))
 }

@@ -169,3 +169,103 @@ async fn the_timeout_cannot_exceed_the_interval(app: Application) -> laravel::Re
 
     Ok(())
 }
+
+async fn create_monitor() -> laravel::Result<Monitor> {
+    create!(Monitor {
+        name: "Old name",
+        url: "https://old.example.com",
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_monitor_is_updated_from_the_form(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let monitor = create_monitor().await?;
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .form(valid_form())
+        .await
+        .assert_redirect_to("/monitors");
+
+    let updated = Monitor::find_or_fail(monitor.id).await?;
+    assert_eq!(updated.name, "Example");
+    assert_eq!(updated.url, "https://example.com");
+    assert_eq!(updated.interval_seconds, 60);
+    assert_eq!(updated.timeout_seconds, 10);
+    assert_eq!(updated.status_code_max, 399);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_invalid_update_leaves_the_monitor_unchanged(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let monitor = create_monitor().await?;
+    let edit_page = format!("/monitors/{}/edit", monitor.id);
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .from(&edit_page)
+        .form(form_with("url", "not a url"))
+        .await
+        .assert_redirect_back_with_errors(&["url"]);
+
+    let stored = Monitor::find_or_fail(monitor.id).await?;
+    assert_eq!(stored.name, "Old name");
+    assert_eq!(stored.url, "https://old.example.com");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn updating_a_missing_monitor_returns_404(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.put("/monitors/999")
+        .acting_as(&user)
+        .form(valid_form())
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_monitor_is_deleted(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let monitor = create_monitor().await?;
+
+    app.delete(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/monitors");
+
+    assert!(Monitor::find(monitor.id).await?.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_missing_monitor_returns_404(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.delete("/monitors/999").acting_as(&user).await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_cannot_change_or_delete_a_monitor(app: Application) -> laravel::Result<()> {
+    let monitor = create_monitor().await?;
+    let url = format!("/monitors/{}", monitor.id);
+
+    app.put(&url).form(valid_form()).await.assert_redirect_to("/login");
+    app.delete(&url).await.assert_redirect_to("/login");
+
+    let stored = Monitor::find_or_fail(monitor.id).await?;
+    assert_eq!(stored.name, "Old name");
+
+    Ok(())
+}
