@@ -16,7 +16,7 @@ Self-hosted uptime monitoring: check HTTP endpoints on an interval, record histo
 
 ## Positioning
 
-A self-hosted UptimeRobot equivalent with every feature unlocked and no limits on monitors or intervals. False-positive guards (required and forbidden keywords, minimum body size, confirmation retries) are a core promise, not an extra.
+A self-hosted UptimeRobot equivalent with every feature unlocked, paid tiers included, and no limits on monitors, intervals or history. Feature parity with UptimeRobot is the target, with one exception for now: no SMS alerts (possibly later through a webhook to n8n and WhatsApp). No upsell, lock or quota ever appears in the UI. False-positive guards (required and forbidden keywords, minimum body size, confirmation retries) are a core promise, not an extra.
 
 ## Operating Context
 
@@ -26,6 +26,7 @@ The owner adds a monitor when a site goes live, adjusts it rarely, and mostly re
 
 - Monitor fields: name, URL, interval (30 s to 24 h), timeout (1 to 60 s, not above the interval), accepted status code range (100 to 599, default 200 to 299), follow redirects. Keyword guards, minimum body size, confirmation count and pause exist in the schema and arrive in later steps.
 - Stack: Laravel Rust backend, Vue 3 + Inertia v3 + TypeScript + Tailwind v4, PostgreSQL. Server-side validation; errors reach the page through Inertia `useForm`.
+- Parity features to plan beyond the current roadmap (UptimeRobot paid tiers): more monitor types (keyword, ping, port, heartbeat/cron, DNS), 30-second checks, maintenance windows, monitor groups, search/filter/sort ("down first"), bulk actions, test notification, more alert channels (Slack, Discord, Telegram, webhook), MTBF, custom-range uptime, long history (365 days and more). Multi-region checks are undecided: one self-hosted server checks from one place.
 - Roadmap: MVP (auth, monitors CRUD, HTTP checks, history, incidents, uptime %, dashboard), then alerts, then SSL and domain expiry, then public status pages per client.
 - Learning project: the owner writes the application code, so UI patterns should stay standard and implementable without component libraries.
 

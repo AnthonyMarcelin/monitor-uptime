@@ -139,7 +139,46 @@ Footer of the card, right aligned: "Cancel" (secondary, links to `/monitors`) th
 
 Filter, pagination, pause toggle, keyword guards, minimum body size, confirmation count, real status, bulk actions, a delete button on the Edit page.
 
+## Rest of the MVP: Index with checks, and `monitors/Show`
+
+Part of the MVP, built after the CRUD. Target: UptimeRobot feature parity, paid tiers included, never an "Unlock" or quota in the UI. Each item lands with the backend step that produces its data (checks, history, incidents, uptime %). Same world as today (zinc, emerald, system dark mode), not UptimeRobot's look.
+
+### Index, once checks exist (MVP: checks, history, incidents)
+
+The table keeps its shape; columns change:
+
+| Column | Content |
+|---|---|
+| Status | dot + "Up 2 d 4 h" / "Down 12 min" / "Paused" / "Not checked yet" |
+| Monitor | name (link to `monitors/Show`) + URL, plus a small type tag (`HTTP`, later `Ping`, `Port`...) |
+| Interval | "Every 5 min" |
+| Last 24 h | bar of the latest checks or hourly buckets: one thin segment each, emerald up, red down, zinc no data; uptime % under it, tabular figures |
+| Actions | "Edit" and "Delete" as today; a `⋯` menu only once there are more than three actions (Pause, Test notification) |
+
+- Down monitors are the only loud element: red dot, red duration, and the row floats to the top under the "Down first" sort.
+- Summary strip above the table: "3 up · 1 down · 0 paused", plain text with dots, not a card per number.
+- Toolbar slot fills up: search by name or URL, status filter, sort (Down first, Name, Uptime), later group toggle and bulk select (checkbox column, bulk Pause / Delete).
+- Each bar segment gets a tooltip: time range, status, latency.
+
+### `monitors/Show` (MVP: history, incidents, uptime %)
+
+Reached from the monitor name. Top to bottom:
+
+1. **Header:** back link "← Monitors", status dot + name, URL as an external link, type and interval in secondary text. Actions right: Edit, Pause/Resume, Delete; later Test notification.
+2. **Now:** one row of three facts, plain text with dividers: Current status ("Up for 2 d 11 h"), Last check ("28 s ago", "Checked every 5 min"), Last 24 h (bar + %, "0 incidents, 0 min down").
+3. **Uptime over periods:** 7 days, 30 days, 365 days, custom range (date picker), each with % and "N incidents, X min down"; MTBF beside them.
+4. **Response time:** line chart of latency with a period select (last hour, 24 h, 7 d, 30 d), then average, minimum, maximum. Down periods shaded red on the chart.
+5. **Incidents:** table of down periods: started, duration, cause (status code, timeout, keyword missing, body too small), resolved or ongoing. Ongoing incident pinned on top in red.
+6. **Side column (phase 3 onwards):** SSL certificate expiry, domain expiry, next maintenance window. Each shows the date and days left; amber under 14 days, red under 3.
+
+Below `lg` the side column drops under the main content.
+
+### Other surfaces this implies (later phases)
+
+Incidents (all monitors), maintenance windows, status pages, alert contacts (email, ntfy, then Slack, Discord, Telegram, webhook; SMS left out for now, possibly via webhook to n8n and WhatsApp). Each gets its own spec when its phase starts. The shell's top bar gains one nav link per surface; switch to a sidebar only past five links.
+
 ## Open questions
 
 1. Flash message after create, update, delete ("Monitor created")? Needs a flash prop from the backend; easy to add later in the shell.
-2. Should a row click open Edit? Kept as explicit "Edit" links for now (keyboard and screen reader friendly, no accidental navigation).
+2. Should a row click open Edit? Kept as explicit "Edit" links for now (keyboard and screen reader friendly, no accidental navigation). Once `Show` exists, the name links to it.
+3. Multi-region checks: UptimeRobot checks from several regions. A single self-hosted server checks from one place; remote probes would be a separate project. Undecided.
