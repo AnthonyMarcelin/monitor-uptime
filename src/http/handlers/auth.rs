@@ -44,3 +44,9 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 
     Ok(Redirect::intended(welcome::show, ()))
 }
+
+pub async fn logout(auth: Auth<User>) -> laravel::Result<Redirect> {
+    auth.logout().await?;
+
+    Ok(redirect!(show_login))
+}
