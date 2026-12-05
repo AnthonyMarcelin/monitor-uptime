@@ -1,8 +1,9 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
+use laravel::routing::resource;
 
-use crate::http::handlers::{auth, welcome};
+use crate::http::handlers::{auth, monitors, welcome};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -13,6 +14,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/", welcome::show);
         route.post("/logout", auth::logout);
+        resource!(monitors);
     });
 
     route
