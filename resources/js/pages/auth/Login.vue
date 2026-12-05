@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 
+import AppLogo from '../../components/AppLogo.vue';
+
 // Keys match the fields of the `Login` struct in src/http/handlers/auth.rs.
 const form = useForm({
     email: '',
@@ -24,10 +26,7 @@ function submit() {
     >
         <div class="w-full max-w-sm">
             <div class="mb-8 flex items-center gap-2.5">
-                <svg class="size-5 text-emerald-600 dark:text-emerald-400" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.5" opacity="0.35" />
-                    <circle cx="10" cy="10" r="3.5" fill="currentColor" />
-                </svg>
+                <AppLogo class="size-5 text-emerald-600 dark:text-emerald-400" />
                 <span class="text-sm font-semibold tracking-tight">monitor-uptime</span>
             </div>
 

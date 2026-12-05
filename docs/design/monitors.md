@@ -31,7 +31,7 @@ Mode: Operate. Surface inside the world set by `resources/js/pages/auth/Login.vu
 A layout component wrapping authenticated pages.
 
 - Top bar, `h-14`, `border-b border-zinc-200` / dark `zinc-800`, background same as page.
-- Left: the logo mark + `monitor-uptime` (same markup as login), links to `/monitors`. Next to it a nav with one link "Monitors", active state `text-zinc-900 font-medium` vs `text-zinc-600`.
+- Left: `<AppLogo class="size-5 text-emerald-600 dark:text-emerald-400" />` + `monitor-uptime` (see `docs/design/logo.md`), links to `/monitors`. Next to it a nav with one link "Monitors", active state `text-zinc-900 font-medium` vs `text-zinc-600`.
 - Right: "Log out" as `<Link href="/logout" method="post" as="button">`, secondary text style.
 - Content: `mx-auto max-w-5xl px-6 py-8`.
 - Uses Inertia persistent layout so the bar does not re-render between pages.
@@ -74,7 +74,7 @@ State: one `confirmingId: number | null` in the page.
 
 Replaces the table card content (card stays, header stays without the count).
 
-- The logo mark, larger (`size-8`), emerald.
+- `<AppLogo class="size-8 text-emerald-600 dark:text-emerald-400" />`.
 - Title: "No monitors yet"
 - Text: "Add a URL and monitor-uptime will check it on the interval you choose."
 - Primary button: "Add your first monitor".
