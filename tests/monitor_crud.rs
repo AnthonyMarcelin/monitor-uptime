@@ -269,3 +269,53 @@ async fn guests_cannot_change_or_delete_a_monitor(app: Application) -> laravel::
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_create_form_is_shown(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.get("/monitors/create")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_edit_form_holds_the_monitor(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let monitor = create_monitor().await?;
+
+    app.get(format!("/monitors/{}/edit", monitor.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("monitor.id", monitor.id)
+        .equals("monitor.name", "Old name")
+        .equals("monitor.url", "https://old.example.com");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn editing_a_missing_monitor_returns_404(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.get("/monitors/999/edit").acting_as(&user).await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_cannot_see_the_forms(app: Application) -> laravel::Result<()> {
+    let monitor = create_monitor().await?;
+
+    app.get("/monitors/create").await.assert_redirect_to("/login");
+    app.get(format!("/monitors/{}/edit", monitor.id))
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}

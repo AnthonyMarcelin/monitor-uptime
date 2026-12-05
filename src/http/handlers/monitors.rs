@@ -35,10 +35,18 @@ pub async fn index() -> laravel::Result<Page> {
     Ok(inertia::render("monitors/Index", props! { monitors }))
 }
 
+pub async fn create() -> Page {
+    inertia::render("monitors/Create", props! {})
+}
+
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
     create!(Monitor { ..form }).await?;
 
     Ok(redirect!(index))
+}
+
+pub async fn edit(monitor: Monitor) -> Page {
+    inertia::render("monitors/Edit", props! { monitor })
 }
 
 pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
