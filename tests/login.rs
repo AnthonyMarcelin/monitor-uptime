@@ -26,7 +26,7 @@ async fn the_account_can_log_in(app: Application) -> laravel::Result<()> {
     app.post("/login")
         .form([("email", "anthony@example.com"), ("password", "correct-horse")])
         .await
-        .assert_redirect_to("/")
+        .assert_redirect_to("/monitors")
         .assert_authenticated_as(&user);
 
     Ok(())
@@ -104,7 +104,7 @@ async fn the_block_lifts_after_a_minute(app: Application) -> laravel::Result<()>
 async fn a_logged_in_user_is_sent_away_from_the_login_page(app: Application) -> laravel::Result<()> {
     let user = create_account().await?;
 
-    app.get("/login").acting_as(&user).await.assert_redirect_to("/");
+    app.get("/login").acting_as(&user).await.assert_redirect_to("/monitors");
 
     Ok(())
 }

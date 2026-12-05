@@ -29,6 +29,7 @@ pub struct MonitorForm {
     follow_redirects: bool,
 }
 
+#[laravel::auth::page(home)]
 pub async fn index() -> laravel::Result<Page> {
     let monitors = Monitor::query().order_by(Monitor::name).get().await?;
 

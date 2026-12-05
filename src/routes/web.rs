@@ -3,16 +3,17 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 use laravel::routing::resource;
 
-use crate::http::handlers::{auth, monitors, welcome};
+use crate::http::handlers::{auth, monitors};
 
 pub fn routes(route: &mut Router) {
+    route.redirect("/", "/monitors");
+
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
         route.post("/login", auth::login);
     });
 
     route.middleware(Authenticate).group(|route| {
-        route.get("/", welcome::show);
         route.post("/logout", auth::logout);
         resource!(monitors);
     });

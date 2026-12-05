@@ -53,6 +53,7 @@ async fn the_monitors_are_listed_by_name(app: Application) -> laravel::Result<()
         .acting_as(&user)
         .await
         .assert_inertia()
+        .component("monitors/Index")
         .has_count("monitors", 2)
         .equals("monitors.0.name", "Blog")
         .equals("monitors.1.name", "Shop");
