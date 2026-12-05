@@ -11,7 +11,6 @@ async fn create_account() -> laravel::Result<User> {
     .await
 }
 
-// A valid form, as the browser would send it. Tests override one field to break it.
 fn valid_form() -> Vec<(&'static str, &'static str)> {
     vec![
         ("name", "Example"),
@@ -50,7 +49,6 @@ async fn the_monitors_are_listed_by_name(app: Application) -> laravel::Result<()
     })
     .await?;
 
-    // The page component isn't checked yet: monitors/Index.vue comes with the frontend step.
     app.get("/monitors")
         .acting_as(&user)
         .await
@@ -121,7 +119,6 @@ async fn fields_outside_the_form_are_ignored(app: Application) -> laravel::Resul
 async fn invalid_values_are_rejected(app: Application) -> laravel::Result<()> {
     let user = create_account().await?;
 
-    // Each case breaks one rule of MonitorForm.
     let cases = [
         ("name", ""),
         ("url", "not a url"),

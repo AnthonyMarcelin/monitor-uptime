@@ -38,7 +38,6 @@ async fn the_session_no_longer_works_after_logout(app: Application) -> laravel::
 
     logout.assert_guest();
 
-    // Logged in, /login would redirect to the home page. Logged out, it shows the form.
     app.get("/login").with_cookies_from(&logout).await.assert_ok();
 
     Ok(())

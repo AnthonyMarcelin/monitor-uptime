@@ -30,7 +30,6 @@ async fn the_user_returns_to_the_page_asked_for_after_logging_in(app: Applicatio
     })
     .await?;
 
-    // A guest asks for a protected page: Authenticate remembers it in the session.
     let visit = app.get("/").await;
 
     app.post("/login")
