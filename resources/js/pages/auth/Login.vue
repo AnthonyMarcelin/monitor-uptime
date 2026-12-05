@@ -3,7 +3,6 @@ import { Head, useForm } from '@inertiajs/vue3';
 
 import AppLogo from '../../components/AppLogo.vue';
 
-// Keys match the fields of the `Login` struct in src/http/handlers/auth.rs.
 const form = useForm({
     email: '',
     password: '',
@@ -12,7 +11,6 @@ const form = useForm({
 
 function submit() {
     form.post('/login', {
-        // Never keep a password in the field after a request, right or wrong.
         onFinish: () => form.reset('password'),
     });
 }
