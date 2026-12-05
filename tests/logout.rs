@@ -43,3 +43,8 @@ async fn the_session_no_longer_works_after_logout(app: Application) -> laravel::
 
     Ok(())
 }
+
+#[laravel::test]
+async fn guests_cannot_log_out(app: Application) {
+    app.post("/logout").await.assert_redirect_to("/login").assert_guest();
+}
