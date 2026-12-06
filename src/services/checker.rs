@@ -41,13 +41,15 @@ impl Checker {
 
         match request.await {
             Ok(response) => {
+                let latency_ms = i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX);
                 let code = response.status().as_u16() as i16;
+                let error = failure(monitor, code, &response.text(), response.bytes().len());
 
                 CheckResult {
-                    up: (monitor.status_code_min..=monitor.status_code_max).contains(&code),
+                    up: error.is_none(),
                     status_code: Some(code),
-                    latency_ms: Some(i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX)),
-                    error: None,
+                    latency_ms: Some(latency_ms),
+                    error,
                 }
             }
             Err(Error::Connection(error)) if error.is_timeout() => CheckResult {
@@ -64,4 +66,33 @@ impl Checker {
             },
         }
     }
+}
+
+fn failure(monitor: &Monitor, code: i16, body: &str, body_bytes: usize) -> Option<String> {
+    if !(monitor.status_code_min..=monitor.status_code_max).contains(&code) {
+        return Some(format!(
+            "Status {code} is outside {}-{}",
+            monitor.status_code_min, monitor.status_code_max
+        ));
+    }
+
+    if let Some(keyword) = &monitor.required_keyword
+        && !body.contains(keyword.as_str())
+    {
+        return Some(format!("Keyword \"{keyword}\" not found"));
+    }
+
+    if let Some(keyword) = &monitor.forbidden_keyword
+        && body.contains(keyword.as_str())
+    {
+        return Some(format!("Forbidden keyword \"{keyword}\" found"));
+    }
+
+    if let Some(min_bytes) = monitor.min_body_bytes
+        && body_bytes < usize::try_from(min_bytes).unwrap_or(0)
+    {
+        return Some(format!("Body is {body_bytes} bytes, expected at least {min_bytes}"));
+    }
+
+    None
 }
