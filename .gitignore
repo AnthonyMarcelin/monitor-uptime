@@ -14,6 +14,7 @@
 
 # Local environment
 .env
+.env.production
 /.cargo/config.local.toml
 
 /.idea
