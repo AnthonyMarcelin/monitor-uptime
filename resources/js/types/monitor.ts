@@ -14,6 +14,9 @@ export type Monitor = {
     paused: boolean;
     status: MonitorStatus | null;
     status_changed_at: string | null;
+    check_ssl: boolean;
+    ssl_expires_at: string | null;
+    ssl_error: string | null;
 };
 
 export type MonitorStatus = 'up' | 'down';

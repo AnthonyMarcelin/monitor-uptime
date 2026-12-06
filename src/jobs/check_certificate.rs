@@ -1,0 +1,45 @@
+use laravel::container::Inject;
+use laravel::model::update;
+use laravel::queue::{Queueable, job};
+use laravel::time::Timestamp;
+
+use crate::models::Monitor;
+use crate::services::Certificates;
+
+#[derive(Queueable)]
+pub struct CheckCertificate {
+    pub monitor: Monitor,
+}
+
+#[job]
+impl CheckCertificate {
+    async fn handle(self, certificates: Inject<Certificates>) -> laravel::Result<()> {
+        let mut monitor = self.monitor;
+
+        if !monitor.check_ssl || !monitor.url.starts_with("https://") {
+            update!(monitor {
+                ssl_expires_at: None,
+                ssl_error: None,
+                ssl_checked_at: Some(Timestamp::now()),
+            })
+            .await?;
+
+            return Ok(());
+        }
+
+        let limit = std::time::Duration::from_secs(monitor.timeout_seconds.unsigned_abs().into());
+        let (expires_at, error) = match certificates.expiry(&monitor.url, limit).await {
+            Ok(expires_at) => (Some(expires_at), None),
+            Err(error) => (None, Some(error)),
+        };
+
+        update!(monitor {
+            ssl_expires_at: expires_at,
+            ssl_error: error,
+            ssl_checked_at: Some(Timestamp::now()),
+        })
+        .await?;
+
+        Ok(())
+    }
+}

@@ -49,6 +49,9 @@ pub struct MonitorForm {
     #[validate(min_value(1), max_value(10485760), label = "minimum body size")]
     min_body_bytes: Option<i32>,
 
+    #[serde(default)]
+    check_ssl: bool,
+
     #[fill(skip)]
     #[serde(default)]
     #[validate(each(exists(AlertContact::id)), label = "alert contacts")]
@@ -134,7 +137,18 @@ pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
 }
 
 pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    let ssl_target_changed = monitor.url != form.url || monitor.check_ssl != form.check_ssl;
     update!(monitor { ..&form }).await?;
+
+    if ssl_target_changed {
+        update!(monitor {
+            ssl_expires_at: None,
+            ssl_error: None,
+            ssl_checked_at: None,
+        })
+        .await?;
+    }
+
     monitor.alert_contacts().sync(&form.alert_contact_ids).await?;
 
     Ok(redirect!(index))

@@ -4,7 +4,7 @@ use laravel::{Application, inertia, model};
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
-use crate::services::Checker;
+use crate::services::{Certificates, Checker};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -14,6 +14,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_services(|app| {
             app.instance(Checker::default());
+            app.instance(Certificates::default());
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

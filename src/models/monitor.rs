@@ -39,6 +39,11 @@ pub struct Monitor {
     #[default]
     pub failure_streak: i16,
     pub status_changed_at: Option<Timestamp>,
+    #[default]
+    pub check_ssl: bool,
+    pub ssl_expires_at: Option<Timestamp>,
+    pub ssl_error: Option<String>,
+    pub ssl_checked_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
