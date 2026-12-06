@@ -3,7 +3,8 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
-use crate::models::Monitor;
+use crate::models::{Check, Incident, Monitor};
+use crate::monitor_detail::{DetailFilters, latency, uptimes};
 use crate::monitor_rows::{ListFilters, Window, monitor_rows};
 
 #[laravel::input(fills = Monitor)]
@@ -56,6 +57,37 @@ pub async fn index(Query(filters): Query<ListFilters>) -> laravel::Result<Page> 
     let monitors = monitor_rows(&window, now).await?;
 
     Ok(inertia::render("monitors/Index", props! { monitors, filters }))
+}
+
+pub async fn show(monitor: Monitor, Query(filters): Query<DetailFilters>) -> Page {
+    let now = Timestamp::now();
+    let monitor_id = monitor.id;
+    let interval_seconds = i64::from(monitor.interval_seconds);
+    let uptime_monitor = monitor.clone();
+
+    inertia::render(
+        "monitors/Show",
+        props! {
+            monitor,
+            last_check => inertia::lazy(async move || {
+                Check::query()
+                    .filter(Check::monitor_id.eq(monitor_id))
+                    .order_by(Check::checked_at.desc())
+                    .first()
+                    .await
+            }),
+            uptimes => inertia::lazy(async move || uptimes(&uptime_monitor, now).await),
+            incidents => inertia::lazy(async move || {
+                Incident::query()
+                    .filter(Incident::monitor_id.eq(monitor_id))
+                    .order_by(Incident::started_at.desc())
+                    .limit(20)
+                    .get()
+                    .await
+            }),
+            latency => inertia::lazy(async move || latency(monitor_id, interval_seconds, filters.latency, now).await),
+        },
+    )
 }
 
 pub async fn create() -> Page {

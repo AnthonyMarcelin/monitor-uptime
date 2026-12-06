@@ -14,6 +14,8 @@ const HOUR: i64 = 3600;
 const DAY: i64 = 24 * HOUR;
 const MAX_BARS: i64 = 31;
 const BAR_SIZES: [i64; 6] = [HOUR, 6 * HOUR, DAY, 7 * DAY, 30 * DAY, 365 * DAY];
+const MAX_CHART_POINTS: i64 = 200;
+const CHART_SIZES: [i64; 7] = [60, 5 * 60, 15 * 60, HOUR, 6 * HOUR, DAY, 7 * DAY];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Enum)]
 pub enum Period {
@@ -55,12 +57,20 @@ impl Window {
             _ => DAY,
         };
 
-        Self::last(seconds, now)
+        Self::last(seconds, now, bar_seconds_for(seconds, &BAR_SIZES, MAX_BARS))
     }
 
-    fn last(seconds: i64, now: Timestamp) -> laravel::Result<Self> {
-        let bar_seconds = bar_seconds_for(seconds);
-        let bar_count = seconds / bar_seconds;
+    pub fn chart(seconds: i64, min_point_seconds: i64, now: Timestamp) -> laravel::Result<Self> {
+        let sizes: Vec<i64> = CHART_SIZES
+            .into_iter()
+            .filter(|size| *size >= min_point_seconds)
+            .collect();
+
+        Self::last(seconds, now, bar_seconds_for(seconds, &sizes, MAX_CHART_POINTS))
+    }
+
+    fn last(seconds: i64, now: Timestamp, bar_seconds: i64) -> laravel::Result<Self> {
+        let bar_count = ((seconds + bar_seconds - 1) / bar_seconds).max(1);
 
         Ok(Self {
             from: now - seconds.seconds(),
@@ -75,7 +85,7 @@ impl Window {
         let from = from.to_zoned_datetime(TimeZone::UTC)?.timestamp();
         let to = to.tomorrow()?.to_zoned_datetime(TimeZone::UTC)?.timestamp();
         let seconds = to.as_second() - from.as_second();
-        let bar_seconds = bar_seconds_for(seconds);
+        let bar_seconds = bar_seconds_for(seconds, &BAR_SIZES, MAX_BARS);
 
         Ok(Self {
             from,
@@ -134,25 +144,7 @@ pub async fn monitor_rows(window: &Window, now: Timestamp) -> laravel::Result<Ve
 
     let monitors = Monitor::query().order_by(Monitor::name).get().await?;
 
-    let start = window.bars_start.as_second();
-    let size = window.bar_seconds;
-    let checks_in_window = db::table("checks")
-        .select((
-            "monitor_id",
-            "latency_ms",
-            db::raw!("floor((extract(epoch from checked_at) - {start}) / {size})::bigint").alias("bucket"),
-        ))
-        .filter(col("checked_at").ge(window.bars_start) & col("checked_at").lt(window.bars_end()));
-    let buckets: Vec<Bucket> = db::table(db::sub(checks_in_window, "checks_in_window"))
-        .select((
-            "monitor_id",
-            "bucket",
-            col("*").count().alias("checks"),
-            db::raw!("avg(latency_ms)::float8").alias("latency_ms"),
-        ))
-        .group_by(["monitor_id", "bucket"])
-        .get()
-        .await?;
+    let buckets = buckets(window, None).await?;
 
     let mut buckets_by_monitor: HashMap<u64, Vec<Bucket>> = HashMap::new();
     for bucket in buckets {
@@ -197,6 +189,33 @@ pub async fn monitor_rows(window: &Window, now: Timestamp) -> laravel::Result<Ve
         .collect())
 }
 
+pub async fn buckets(window: &Window, monitor_id: Option<u64>) -> laravel::Result<Vec<Bucket>> {
+    let start = window.bars_start.as_second();
+    let size = window.bar_seconds;
+    let mut checks_in_window = db::table("checks")
+        .select((
+            "monitor_id",
+            "latency_ms",
+            db::raw!("floor((extract(epoch from checked_at) - {start}) / {size})::bigint").alias("bucket"),
+        ))
+        .filter(col("checked_at").ge(window.bars_start) & col("checked_at").lt(window.bars_end()));
+
+    if let Some(monitor_id) = monitor_id {
+        checks_in_window = checks_in_window.filter(col("monitor_id").eq(monitor_id));
+    }
+
+    db::table(db::sub(checks_in_window, "checks_in_window"))
+        .select((
+            "monitor_id",
+            "bucket",
+            col("*").count().alias("checks"),
+            db::raw!("avg(latency_ms)::float8").alias("latency_ms"),
+        ))
+        .group_by(["monitor_id", "bucket"])
+        .get()
+        .await
+}
+
 pub fn bars(window: &Window, buckets: &[Bucket], incidents: &[Incident], now: Timestamp) -> Vec<Bar> {
     (0..window.bar_count)
         .map(|index| {
@@ -226,11 +245,13 @@ pub fn bars(window: &Window, buckets: &[Bucket], incidents: &[Incident], now: Ti
         .collect()
 }
 
-fn bar_seconds_for(seconds: i64) -> i64 {
-    BAR_SIZES
-        .into_iter()
-        .find(|size| (seconds + size - 1) / size <= MAX_BARS)
-        .unwrap_or(365 * DAY)
+fn bar_seconds_for(seconds: i64, sizes: &[i64], max: i64) -> i64 {
+    sizes
+        .iter()
+        .copied()
+        .find(|size| (seconds + size - 1) / size <= max)
+        .or_else(|| sizes.last().copied())
+        .unwrap_or(seconds)
 }
 
 fn start_of(timestamp: Timestamp, seconds: i64) -> laravel::Result<Timestamp> {

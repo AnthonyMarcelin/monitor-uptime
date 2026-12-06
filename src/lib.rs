@@ -6,6 +6,7 @@ pub mod http;
 pub mod jobs;
 pub mod listeners;
 pub mod models;
+pub mod monitor_detail;
 pub mod monitor_rows;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
