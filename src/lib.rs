@@ -6,6 +6,7 @@ pub mod http;
 pub mod jobs;
 pub mod listeners;
 pub mod mail;
+pub mod maintenance;
 pub mod models;
 pub mod monitor_detail;
 pub mod monitor_rows;

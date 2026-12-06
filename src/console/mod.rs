@@ -7,6 +7,7 @@ use laravel::schedule::{self, Schedule};
 use laravel::time::Timestamp;
 
 use crate::jobs::{CheckCertificate, CheckDomain, CheckMonitor};
+use crate::maintenance::maintenance_ends;
 use crate::models::{Monitor, MonitorKind};
 
 #[schedule::tasks]
@@ -34,7 +35,22 @@ pub async fn dispatch_due_checks() -> laravel::Result<()> {
         .get()
         .await?;
 
+    let maintenance = maintenance_ends(now).await?;
+
     for mut monitor in monitors {
+        if let Some(end) = maintenance.get(&monitor.id) {
+            let resume_at = match monitor.kind {
+                MonitorKind::Heartbeat => *end + i64::from(monitor.grace_seconds).seconds(),
+                MonitorKind::Http | MonitorKind::Port => *end,
+            };
+            update!(monitor {
+                next_check_at: Some(resume_at)
+            })
+            .await?;
+
+            continue;
+        }
+
         let next_check_at = now + monitor.interval_seconds.seconds();
         update!(monitor {
             next_check_at: Some(next_check_at)

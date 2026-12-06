@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{AlertContact, Incident, StatusPage};
+use crate::models::{AlertContact, Incident, MaintenanceWindow, StatusPage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -78,6 +78,9 @@ pub struct Monitor {
 
     #[belongs_to_many]
     pub status_pages: BelongsToMany<StatusPage>,
+
+    #[belongs_to_many]
+    pub maintenance_windows: BelongsToMany<MaintenanceWindow>,
 }
 
 impl Monitor {

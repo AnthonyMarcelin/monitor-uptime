@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 use laravel::session::StartSession;
 
-use crate::http::handlers::{alert_contacts, auth, heartbeats, monitors, status_pages};
+use crate::http::handlers::{alert_contacts, auth, heartbeats, maintenance_windows, monitors, status_pages};
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/monitors");
@@ -27,6 +27,7 @@ pub fn routes(route: &mut Router) {
         resource!(alert_contacts).except([Action::Show]);
         route.post("/alert-contacts/{alert_contact}/test", alert_contacts::send_test);
         resource!(status_pages).except([Action::Show]);
+        resource!(maintenance_windows).except([Action::Show]);
     });
 
     route
