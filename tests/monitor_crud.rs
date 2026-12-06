@@ -279,7 +279,8 @@ async fn the_create_form_is_shown(app: Application) -> laravel::Result<()> {
         .acting_as(&user)
         .await
         .assert_ok()
-        .assert_inertia();
+        .assert_inertia()
+        .component("monitors/Create");
 
     Ok(())
 }

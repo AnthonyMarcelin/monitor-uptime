@@ -4,15 +4,7 @@ import { nextTick, ref } from 'vue';
 
 import AppLogo from '../../components/AppLogo.vue';
 import AppLayout from '../../layouts/AppLayout.vue';
-
-type Monitor = {
-    id: number;
-    name: string;
-    url: string;
-    interval_seconds: number;
-    status_code_min: number;
-    status_code_max: number;
-};
+import type { Monitor } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
 
@@ -68,7 +60,7 @@ function confirmDelete(id: number) {
                 {{ monitors.length }}
             </span>
         </h1>
-        <Link v-if="monitors.length > 0" href="/monitors/create" class="btn-primary">Add monitor</Link>
+        <Link v-if="monitors.length > 0" href="/monitors/create" class="btn btn-primary">Add monitor</Link>
     </div>
 
     <div class="mt-6 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -78,7 +70,7 @@ function confirmDelete(id: number) {
             <p class="mt-1.5 max-w-sm text-sm text-zinc-600 dark:text-zinc-400">
                 Add a URL and monitor-uptime will check it on the interval you choose.
             </p>
-            <Link href="/monitors/create" class="btn-primary mt-6">Add your first monitor</Link>
+            <Link href="/monitors/create" class="btn btn-primary mt-6">Add your first monitor</Link>
         </div>
 
         <table v-else class="w-full table-fixed text-left text-sm">
@@ -137,14 +129,14 @@ function confirmDelete(id: number) {
                                 <button
                                     :id="`cancel-delete-${monitor.id}`"
                                     type="button"
-                                    class="btn-small btn-secondary"
+                                    class="btn btn-small btn-secondary"
                                     @click="cancelDelete(monitor.id)"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="button"
-                                    class="btn-small btn-danger"
+                                    class="btn btn-small btn-danger"
                                     :disabled="deletingId === monitor.id"
                                     @click="confirmDelete(monitor.id)"
                                 >
@@ -174,12 +166,6 @@ function confirmDelete(id: number) {
 <style scoped>
 @reference '../../../css/app.css';
 
-.btn-primary {
-    @apply inline-flex h-9 items-center justify-center rounded-md bg-emerald-700 px-3.5 text-sm font-medium text-white shadow-sm shadow-emerald-950/20 transition-colors duration-150;
-    @apply hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 active:bg-emerald-900;
-    @apply dark:bg-emerald-600 dark:hover:bg-emerald-500 dark:active:bg-emerald-700;
-}
-
 .link {
     @apply cursor-pointer rounded-sm text-sm font-medium text-zinc-700 transition-colors duration-150 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600;
@@ -187,18 +173,5 @@ function confirmDelete(id: number) {
 
 .link-danger {
     @apply text-red-700 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300;
-}
-
-.btn-small {
-    @apply inline-flex h-7 cursor-pointer items-center rounded-md px-2.5 text-xs font-medium transition-colors duration-150 sm:text-sm;
-    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-wait disabled:opacity-60;
-}
-
-.btn-secondary {
-    @apply border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800;
-}
-
-.btn-danger {
-    @apply bg-red-600 text-white hover:bg-red-700;
 }
 </style>
