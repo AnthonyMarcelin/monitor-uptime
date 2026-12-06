@@ -1,0 +1,20 @@
+use laravel::mail::Mailable;
+
+#[derive(Mailable)]
+#[mail(subject = "{monitor_name} is down", view = "mail.monitor-down")]
+pub struct MonitorDownEmail {
+    pub monitor_name: String,
+    pub monitor_url: String,
+    pub link: String,
+    pub cause: String,
+    pub started_at: String,
+}
+
+#[derive(Mailable)]
+#[mail(subject = "{monitor_name} is back up", view = "mail.monitor-up")]
+pub struct MonitorUpEmail {
+    pub monitor_name: String,
+    pub monitor_url: String,
+    pub link: String,
+    pub downtime: String,
+}

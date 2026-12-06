@@ -1,0 +1,9 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ monitor_name }} is back up</h1>
+    <p>{{ monitor_url }} passes its checks again after {{ downtime }} of downtime.</p>
+
+    {{ mail.button("View monitor", link) }}
+{% endblock %}

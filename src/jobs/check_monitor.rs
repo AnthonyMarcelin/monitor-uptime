@@ -1,11 +1,14 @@
 use laravel::container::Inject;
 use laravel::db;
 use laravel::model::{create, update};
+use laravel::notification;
 use laravel::prelude::*;
 use laravel::queue::{Queueable, job};
 use laravel::time::Timestamp;
 
-use crate::models::{Check, Incident, Monitor, MonitorStatus};
+use crate::http::handlers::monitors;
+use crate::models::{AlertContact, Check, Incident, Monitor, MonitorStatus};
+use crate::notifications::{MonitorDown, MonitorUp};
 use crate::services::Checker;
 
 const RECHECK_AFTER_SECONDS: i64 = 30;
@@ -55,6 +58,15 @@ impl CheckMonitor {
                     })
                     .await?;
 
+                    let down_since = monitor.status_changed_at.unwrap_or(now);
+                    alert(MonitorUp {
+                        monitor_name: monitor.name.clone(),
+                        monitor_url: monitor.url.clone(),
+                        link: route!(monitors::show, monitor.id)?,
+                        downtime_seconds: now.as_second() - down_since.as_second(),
+                    })
+                    .await?;
+
                     Some(now)
                 }
                 (old, Some(MonitorStatus::Down)) if old != Some(MonitorStatus::Down) => {
@@ -64,6 +76,15 @@ impl CheckMonitor {
                         monitor_id: monitor.id,
                         started_at: first_failure.checked_at,
                         cause: first_failure.error.clone(),
+                    })
+                    .await?;
+
+                    alert(MonitorDown {
+                        monitor_name: monitor.name.clone(),
+                        monitor_url: monitor.url.clone(),
+                        link: route!(monitors::show, monitor.id)?,
+                        cause: first_failure.error.clone(),
+                        started_at: first_failure.checked_at,
                     })
                     .await?;
 
@@ -101,6 +122,22 @@ fn next_state(monitor: &Monitor, up: bool) -> (Option<MonitorStatus>, i16) {
     } else {
         (monitor.status, failure_streak)
     }
+}
+
+async fn alert<N>(alert: N) -> laravel::Result<()>
+where
+    N: notification::Notification<AlertContact>,
+{
+    let contacts = AlertContact::query()
+        .filter(AlertContact::enabled.eq(true))
+        .get()
+        .await?;
+
+    if !contacts.is_empty() {
+        notification::to(contacts.as_slice()).queue(alert).await?;
+    }
+
+    Ok(())
 }
 
 async fn first_failure(monitor_id: u64, failure_streak: i16) -> laravel::Result<Check> {
