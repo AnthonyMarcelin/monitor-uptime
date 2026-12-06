@@ -23,6 +23,7 @@ pub struct Monitor {
     pub down_confirmations: i16,
     #[default]
     pub paused: bool,
+    pub next_check_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
