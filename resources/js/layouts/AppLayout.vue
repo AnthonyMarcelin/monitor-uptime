@@ -1,7 +1,34 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
+import { onUnmounted, ref } from 'vue';
 
 import AppLogo from '../components/AppLogo.vue';
+import type { Toast } from '../types/alert-contact';
+
+const toast = ref<Toast | null>(null);
+let hideTimer: ReturnType<typeof setTimeout> | undefined;
+
+function hideToast() {
+    clearTimeout(hideTimer);
+    toast.value = null;
+}
+
+const stopListening = router.on('flash', (event) => {
+    const flashed = event.detail.flash.toast as Toast | undefined;
+
+    if (!flashed) {
+        return;
+    }
+
+    clearTimeout(hideTimer);
+    toast.value = flashed;
+    hideTimer = setTimeout(hideToast, flashed.kind === 'error' ? 10000 : 5000);
+});
+
+onUnmounted(() => {
+    stopListening();
+    clearTimeout(hideTimer);
+});
 </script>
 
 <template>
@@ -27,6 +54,17 @@ import AppLogo from '../components/AppLogo.vue';
                     >
                         Monitors
                     </Link>
+                    <Link
+                        href="/alert-contacts"
+                        class="focus-ring rounded-sm transition-colors duration-150"
+                        :class="
+                            $page.url.startsWith('/alert-contacts')
+                                ? 'font-medium text-zinc-900 dark:text-zinc-100'
+                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                        "
+                    >
+                        Alert contacts
+                    </Link>
                 </nav>
 
                 <Link
@@ -43,6 +81,44 @@ import AppLogo from '../components/AppLogo.vue';
         <main class="mx-auto max-w-5xl px-6 py-8">
             <slot />
         </main>
+
+        <div
+            class="pointer-events-none fixed inset-x-0 bottom-0 flex justify-center p-4 sm:justify-end sm:p-6"
+            aria-live="polite"
+        >
+            <Transition
+                enter-from-class="translate-y-2 opacity-0"
+                enter-active-class="transition duration-200 ease-out"
+                leave-to-class="opacity-0"
+                leave-active-class="transition duration-150 ease-in"
+            >
+                <div
+                    v-if="toast"
+                    :role="toast.kind === 'error' ? 'alert' : 'status'"
+                    class="pointer-events-auto flex max-w-md items-start gap-3 rounded-lg border bg-white px-4 py-3 text-sm shadow-lg shadow-zinc-950/10 dark:bg-zinc-900"
+                    :class="
+                        toast.kind === 'error'
+                            ? 'border-red-300 dark:border-red-900'
+                            : 'border-zinc-200 dark:border-zinc-800'
+                    "
+                >
+                    <span
+                        class="mt-1.5 size-2 shrink-0 rounded-full"
+                        :class="toast.kind === 'error' ? 'bg-red-600' : 'bg-emerald-600'"
+                        aria-hidden="true"
+                    />
+                    <p class="min-w-0 break-words">{{ toast.message }}</p>
+                    <button
+                        type="button"
+                        class="focus-ring -mr-1 cursor-pointer rounded-sm px-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+                        aria-label="Dismiss"
+                        @click="hideToast"
+                    >
+                        <span aria-hidden="true">×</span>
+                    </button>
+                </div>
+            </Transition>
+        </div>
     </div>
 </template>
 

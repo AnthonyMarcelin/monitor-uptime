@@ -1,10 +1,10 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
-use laravel::routing::resource;
+use laravel::routing::{Action, resource};
 use laravel::session::StartSession;
 
-use crate::http::handlers::{auth, monitors};
+use crate::http::handlers::{alert_contacts, auth, monitors};
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/monitors");
@@ -17,6 +17,8 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
         resource!(monitors);
+        resource!(alert_contacts).except([Action::Show]);
+        route.post("/alert-contacts/{alert_contact}/test", alert_contacts::send_test);
     });
 
     route

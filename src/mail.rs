@@ -18,3 +18,9 @@ pub struct MonitorUpEmail {
     pub link: String,
     pub downtime: String,
 }
+
+#[derive(Mailable)]
+#[mail(subject = "Test alert from monitor-uptime", view = "mail.test-alert")]
+pub struct TestAlertEmail {
+    pub contact_name: String,
+}

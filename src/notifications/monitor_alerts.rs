@@ -3,7 +3,7 @@ use laravel::notification;
 use laravel::notification::{Receives, ReceivesMail};
 use laravel::time::Timestamp;
 
-use crate::mail::{MonitorDownEmail, MonitorUpEmail};
+use crate::mail::{MonitorDownEmail, MonitorUpEmail, TestAlertEmail};
 use crate::models::{AlertContact, AlertKind};
 use crate::notifications::{Ntfy, NtfyMessage};
 
@@ -65,6 +65,28 @@ impl MonitorUp {
             priority: 3,
             tags: vec!["green_circle".to_string()],
             click: Some(self.link.clone()),
+        }
+    }
+}
+
+pub struct TestAlert;
+
+#[notification]
+impl TestAlert {
+    fn mail(&self, contact: &AlertContact) -> impl Mailable {
+        TestAlertEmail {
+            contact_name: contact.name.clone(),
+        }
+    }
+
+    #[via(Ntfy)]
+    fn ntfy(&self, contact: &AlertContact) -> NtfyMessage {
+        NtfyMessage {
+            title: "Test alert from monitor-uptime".to_string(),
+            message: format!("Alerts for {} arrive here.", contact.name),
+            priority: 3,
+            tags: vec!["white_check_mark".to_string()],
+            click: None,
         }
     }
 }
