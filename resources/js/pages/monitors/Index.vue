@@ -1,14 +1,76 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
-import { nextTick, ref } from 'vue';
+import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 
 import AppLogo from '../../components/AppLogo.vue';
+import StatusBar from '../../components/StatusBar.vue';
 import AppLayout from '../../layouts/AppLayout.vue';
-import type { Monitor } from '../../types/monitor';
+import type { MonitorRow } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
 
-defineProps<{ monitors: Monitor[] }>();
+defineProps<{ monitors: MonitorRow[] }>();
+
+usePoll(30_000, { only: ['monitors'] });
+
+const now = ref(Date.now());
+let clock: number | undefined;
+
+onMounted(() => {
+    clock = window.setInterval(() => (now.value = Date.now()), 30_000);
+});
+
+onUnmounted(() => window.clearInterval(clock));
+
+function formatSince(iso: string): string {
+    const minutes = Math.floor((now.value - new Date(iso).getTime()) / 60_000);
+
+    if (minutes < 1) {
+        return 'just now';
+    }
+
+    if (minutes < 60) {
+        return `${minutes} min`;
+    }
+
+    const hours = Math.floor(minutes / 60);
+
+    if (hours < 24) {
+        return `${hours} h ${minutes % 60} min`;
+    }
+
+    return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+}
+
+function statusLabel(monitor: MonitorRow): string {
+    if (monitor.paused) {
+        return 'Paused';
+    }
+
+    if (monitor.status === null || monitor.status_changed_at === null) {
+        return 'Not checked yet';
+    }
+
+    const since = formatSince(monitor.status_changed_at);
+
+    return monitor.status === 'up' ? `Up ${since}` : `Down ${since}`;
+}
+
+function statusDot(monitor: MonitorRow): string {
+    if (monitor.paused) {
+        return 'bg-amber-500';
+    }
+
+    if (monitor.status === 'up') {
+        return 'bg-emerald-500';
+    }
+
+    if (monitor.status === 'down') {
+        return 'bg-red-600';
+    }
+
+    return 'bg-zinc-400';
+}
 
 function formatInterval(seconds: number): string {
     if (seconds % 3600 === 0) {
@@ -80,8 +142,8 @@ function confirmDelete(id: number) {
                         <span class="sr-only sm:not-sr-only">Status</span>
                     </th>
                     <th scope="col" class="px-4 py-2.5">Monitor</th>
-                    <th scope="col" class="hidden w-36 px-4 py-2.5 sm:table-cell">Interval</th>
-                    <th scope="col" class="hidden w-36 px-4 py-2.5 sm:table-cell">Expected</th>
+                    <th scope="col" class="hidden w-56 px-4 py-2.5 md:table-cell">Last 24 h</th>
+                    <th scope="col" class="hidden w-32 px-4 py-2.5 lg:table-cell">Interval</th>
                     <th scope="col" class="w-36 px-4 py-2.5 sm:w-48">
                         <span class="sr-only">Actions</span>
                     </th>
@@ -94,9 +156,16 @@ function confirmDelete(id: number) {
                     class="border-t border-zinc-200 transition-colors duration-150 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
                 >
                     <td class="px-4 py-3">
-                        <span class="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-                            <span class="size-2 shrink-0 rounded-full bg-zinc-400" aria-hidden="true" />
-                            <span class="sr-only sm:not-sr-only">Not checked yet</span>
+                        <span
+                            class="flex items-center gap-2"
+                            :class="
+                                monitor.status === 'down' && !monitor.paused
+                                    ? 'font-medium text-red-700 dark:text-red-400'
+                                    : 'text-zinc-600 dark:text-zinc-400'
+                            "
+                        >
+                            <span class="size-2 shrink-0 rounded-full" :class="statusDot(monitor)" aria-hidden="true" />
+                            <span class="sr-only tabular-nums sm:not-sr-only">{{ statusLabel(monitor) }}</span>
                         </span>
                     </td>
                     <td class="px-4 py-3">
@@ -108,13 +177,11 @@ function confirmDelete(id: number) {
                             {{ monitor.url }}
                         </div>
                     </td>
-                    <td class="hidden px-4 py-3 text-zinc-600 sm:table-cell dark:text-zinc-400">
-                        {{ formatInterval(monitor.interval_seconds) }}
+                    <td class="hidden px-4 py-3 md:table-cell">
+                        <StatusBar :bars="monitor.bars" :uptime="monitor.uptime_24h" />
                     </td>
-                    <td
-                        class="hidden px-4 py-3 font-mono text-[0.8125rem] text-zinc-600 sm:table-cell dark:text-zinc-400"
-                    >
-                        {{ monitor.status_code_min }} to {{ monitor.status_code_max }}
+                    <td class="hidden px-4 py-3 text-zinc-600 lg:table-cell dark:text-zinc-400">
+                        {{ formatInterval(monitor.interval_seconds) }}
                     </td>
                     <td class="px-4 py-3 text-right">
                         <div
