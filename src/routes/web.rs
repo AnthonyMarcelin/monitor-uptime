@@ -2,6 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 use laravel::routing::resource;
+use laravel::session::StartSession;
 
 use crate::http::handlers::{auth, monitors};
 
@@ -20,5 +21,6 @@ pub fn routes(route: &mut Router) {
 
     route
         .fallback(async || laravel::abort(404))
-        .without_middleware::<PreventRequestForgery>();
+        .without_middleware::<PreventRequestForgery>()
+        .without_middleware::<StartSession>();
 }
