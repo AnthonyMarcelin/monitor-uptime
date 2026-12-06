@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::{Rule, Rules, ValidatesRequest, invalid};
 use serde::Serialize;
 
-use crate::models::{AlertContact, AlertKind};
+use crate::models::{AlertContact, AlertKind, Monitor};
 use crate::notifications::{TestAlert, split_topic_url};
 
 #[laravel::input(fills = AlertContact)]
@@ -21,6 +21,10 @@ pub struct AlertContactForm {
 
     #[serde(default)]
     enabled: bool,
+
+    #[fill(skip)]
+    #[serde(default)]
+    alert_all_monitors: bool,
 }
 
 impl ValidatesRequest for AlertContactForm {
@@ -58,7 +62,12 @@ pub async fn create() -> Page {
 
 pub async fn store(Valid(form): Valid<AlertContactForm>) -> laravel::Result<Redirect> {
     form.check_topic()?;
-    create!(AlertContact { ..form }).await?;
+    let contact = create!(AlertContact { ..&form }).await?;
+
+    if form.alert_all_monitors {
+        let monitors = Monitor::all().await?;
+        contact.monitors().attach(&monitors).await?;
+    }
 
     Ok(redirect!(index))
 }

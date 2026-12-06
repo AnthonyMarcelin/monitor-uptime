@@ -59,12 +59,15 @@ impl CheckMonitor {
                     .await?;
 
                     let down_since = monitor.status_changed_at.unwrap_or(now);
-                    alert(MonitorUp {
-                        monitor_name: monitor.name.clone(),
-                        monitor_url: monitor.url.clone(),
-                        link: route!(monitors::show, monitor.id)?,
-                        downtime_seconds: now.as_second() - down_since.as_second(),
-                    })
+                    alert(
+                        &monitor,
+                        MonitorUp {
+                            monitor_name: monitor.name.clone(),
+                            monitor_url: monitor.url.clone(),
+                            link: route!(monitors::show, monitor.id)?,
+                            downtime_seconds: now.as_second() - down_since.as_second(),
+                        },
+                    )
                     .await?;
 
                     Some(now)
@@ -79,13 +82,16 @@ impl CheckMonitor {
                     })
                     .await?;
 
-                    alert(MonitorDown {
-                        monitor_name: monitor.name.clone(),
-                        monitor_url: monitor.url.clone(),
-                        link: route!(monitors::show, monitor.id)?,
-                        cause: first_failure.error.clone(),
-                        started_at: first_failure.checked_at,
-                    })
+                    alert(
+                        &monitor,
+                        MonitorDown {
+                            monitor_name: monitor.name.clone(),
+                            monitor_url: monitor.url.clone(),
+                            link: route!(monitors::show, monitor.id)?,
+                            cause: first_failure.error.clone(),
+                            started_at: first_failure.checked_at,
+                        },
+                    )
                     .await?;
 
                     Some(first_failure.checked_at)
@@ -124,11 +130,13 @@ fn next_state(monitor: &Monitor, up: bool) -> (Option<MonitorStatus>, i16) {
     }
 }
 
-async fn alert<N>(alert: N) -> laravel::Result<()>
+async fn alert<N>(monitor: &Monitor, alert: N) -> laravel::Result<()>
 where
     N: notification::Notification<AlertContact>,
 {
-    let contacts = AlertContact::query()
+    let contacts = monitor
+        .alert_contacts()
+        .query()
         .filter(AlertContact::enabled.eq(true))
         .get()
         .await?;

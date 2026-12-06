@@ -33,13 +33,15 @@ async fn run_check(app: &Application, id: u64) -> laravel::Result<Monitor> {
 }
 
 #[laravel::test]
-async fn a_confirmed_down_alerts_every_enabled_contact(app: Application) -> laravel::Result<()> {
+async fn a_confirmed_down_alerts_the_enabled_contacts_of_that_monitor(app: Application) -> laravel::Result<()> {
     let notifications = notification::fake();
     let _http = client::fake().with("example.com", 503);
     let email = contact("Anthony", AlertKind::Email, "anthony@example.com", true).await?;
     let phone = contact("Phone", AlertKind::Ntfy, "https://ntfy.sh/monitor-uptime", true).await?;
     let muted = contact("Muted", AlertKind::Email, "muted@example.com", false).await?;
+    let elsewhere = contact("Elsewhere", AlertKind::Email, "elsewhere@example.com", true).await?;
     let monitor = create_monitor(1).await?;
+    monitor.alert_contacts().attach([&email, &phone, &muted]).await?;
 
     run_check(&app, monitor.id).await?;
 
@@ -63,6 +65,7 @@ async fn a_confirmed_down_alerts_every_enabled_contact(app: Application) -> lara
             })
     });
     notifications.assert_not_sent_to::<MonitorDown>(&muted);
+    notifications.assert_not_sent_to::<MonitorDown>(&elsewhere);
 
     Ok(())
 }
@@ -71,8 +74,9 @@ async fn a_confirmed_down_alerts_every_enabled_contact(app: Application) -> lara
 async fn an_unconfirmed_failure_sends_nothing(app: Application) -> laravel::Result<()> {
     let notifications = notification::fake();
     let _http = client::fake().with("example.com", client::sequence().push(200).push(500));
-    contact("Anthony", AlertKind::Email, "anthony@example.com", true).await?;
+    let email = contact("Anthony", AlertKind::Email, "anthony@example.com", true).await?;
     let monitor = create_monitor(2).await?;
+    monitor.alert_contacts().attach(&email).await?;
 
     run_check(&app, monitor.id).await?;
     run_check(&app, monitor.id).await?;
@@ -86,8 +90,9 @@ async fn an_unconfirmed_failure_sends_nothing(app: Application) -> laravel::Resu
 async fn a_lasting_down_alerts_only_once(app: Application) -> laravel::Result<()> {
     let notifications = notification::fake();
     let _http = client::fake().with("example.com", 500);
-    contact("Anthony", AlertKind::Email, "anthony@example.com", true).await?;
+    let email = contact("Anthony", AlertKind::Email, "anthony@example.com", true).await?;
     let monitor = create_monitor(1).await?;
+    monitor.alert_contacts().attach(&email).await?;
 
     run_check(&app, monitor.id).await?;
     run_check(&app, monitor.id).await?;
@@ -104,6 +109,7 @@ async fn recovering_sends_the_downtime(app: Application) -> laravel::Result<()> 
     let _http = client::fake().with("example.com", client::sequence().push(500).push(200));
     let email = contact("Anthony", AlertKind::Email, "anthony@example.com", true).await?;
     let monitor = create_monitor(1).await?;
+    monitor.alert_contacts().attach(&email).await?;
 
     run_check(&app, monitor.id).await?;
     let mut down = Monitor::find_or_fail(monitor.id).await?;
@@ -126,8 +132,9 @@ async fn recovering_sends_the_downtime(app: Application) -> laravel::Result<()> 
 async fn the_first_check_up_sends_nothing(app: Application) -> laravel::Result<()> {
     let notifications = notification::fake();
     let _http = client::fake().with("example.com", 200);
-    contact("Anthony", AlertKind::Email, "anthony@example.com", true).await?;
+    let email = contact("Anthony", AlertKind::Email, "anthony@example.com", true).await?;
     let monitor = create_monitor(1).await?;
+    monitor.alert_contacts().attach(&email).await?;
 
     run_check(&app, monitor.id).await?;
 

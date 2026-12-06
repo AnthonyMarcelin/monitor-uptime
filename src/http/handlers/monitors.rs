@@ -3,7 +3,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
-use crate::models::{Check, Incident, Monitor};
+use crate::models::{AlertContact, Check, Incident, Monitor};
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
 use crate::monitor_rows::{ListFilters, Window, latest_incidents, monitor_rows, overview};
 
@@ -48,6 +48,11 @@ pub struct MonitorForm {
 
     #[validate(min_value(1), max_value(10485760), label = "minimum body size")]
     min_body_bytes: Option<i32>,
+
+    #[fill(skip)]
+    #[serde(default)]
+    #[validate(each(exists(AlertContact::id)), label = "alert contacts")]
+    alert_contact_ids: Vec<u64>,
 }
 
 #[laravel::auth::page(home)]
@@ -95,22 +100,42 @@ pub async fn show(monitor: Monitor, Query(filters): Query<DetailFilters>) -> Pag
     )
 }
 
-pub async fn create() -> Page {
-    inertia::render("monitors/Create", props! {})
+async fn all_contacts() -> laravel::Result<Vec<AlertContact>> {
+    AlertContact::query().order_by(AlertContact::name).get().await
+}
+
+pub async fn create() -> laravel::Result<Page> {
+    let contacts = all_contacts().await?;
+
+    Ok(inertia::render("monitors/Create", props! { contacts }))
 }
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
-    create!(Monitor { ..form }).await?;
+    let monitor = create!(Monitor { ..&form }).await?;
+    monitor.alert_contacts().sync(&form.alert_contact_ids).await?;
 
     Ok(redirect!(index))
 }
 
-pub async fn edit(monitor: Monitor) -> Page {
-    inertia::render("monitors/Edit", props! { monitor })
+pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
+    let contacts = all_contacts().await?;
+    let alert_contact_ids: Vec<u64> = monitor
+        .alert_contacts()
+        .get()
+        .await?
+        .into_iter()
+        .map(|contact| contact.id)
+        .collect();
+
+    Ok(inertia::render(
+        "monitors/Edit",
+        props! { monitor, contacts, alert_contact_ids },
+    ))
 }
 
 pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
-    update!(monitor { ..form }).await?;
+    update!(monitor { ..&form }).await?;
+    monitor.alert_contacts().sync(&form.alert_contact_ids).await?;
 
     Ok(redirect!(index))
 }

@@ -2,9 +2,14 @@
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
+import type { AlertContact } from '../types/alert-contact';
 import type { Monitor } from '../types/monitor';
 
-const props = defineProps<{ monitor?: Monitor }>();
+const props = defineProps<{
+    monitor?: Monitor;
+    contacts: AlertContact[];
+    alertContactIds?: number[];
+}>();
 
 const form = useForm({
     name: props.monitor?.name ?? '',
@@ -18,7 +23,13 @@ const form = useForm({
     required_keyword: props.monitor?.required_keyword ?? '',
     forbidden_keyword: props.monitor?.forbidden_keyword ?? '',
     min_body_bytes: props.monitor?.min_body_bytes ?? '',
+    alert_contact_ids:
+        props.alertContactIds ?? props.contacts.filter((contact) => contact.enabled).map((contact) => contact.id),
 });
+
+const contactsError = computed(
+    () => Object.entries(form.errors).find(([field]) => field.startsWith('alert_contact_ids'))?.[1],
+);
 
 const intervalPresets = [
     { seconds: 30, label: '30 seconds' },
@@ -344,6 +355,49 @@ function submit() {
                     {{ form.errors.min_body_bytes ?? 'Down if the page is smaller, like a blank page.' }}
                 </p>
             </div>
+        </fieldset>
+
+        <fieldset class="space-y-3 border-t border-zinc-200 p-6 dark:border-zinc-800">
+            <legend class="sr-only">Alerts</legend>
+            <h2 class="text-sm font-semibold" aria-hidden="true">Alerts</h2>
+
+            <template v-if="contacts.length > 0">
+                <p class="text-sm text-zinc-600 dark:text-zinc-400">
+                    Who hears about it when this monitor goes down and when it recovers.
+                </p>
+                <ul class="space-y-2.5">
+                    <li v-for="contact in contacts" :key="contact.id">
+                        <label class="flex w-fit cursor-pointer items-start gap-2.5 text-sm">
+                            <input
+                                v-model="form.alert_contact_ids"
+                                type="checkbox"
+                                :value="contact.id"
+                                class="mt-0.5 size-4 rounded border-zinc-300 accent-emerald-600 dark:accent-emerald-500"
+                            />
+                            <span class="min-w-0">
+                                <span class="font-medium">{{ contact.name }}</span>
+                                <span v-if="!contact.enabled" class="text-zinc-500"> (disabled)</span>
+                                <span
+                                    class="block truncate font-mono text-[0.8125rem] text-zinc-600 dark:text-zinc-400"
+                                >
+                                    {{ contact.target }}
+                                </span>
+                            </span>
+                        </label>
+                    </li>
+                </ul>
+                <p v-if="contactsError" class="text-sm text-red-700 dark:text-red-400">{{ contactsError }}</p>
+            </template>
+
+            <p v-else class="text-sm text-zinc-600 dark:text-zinc-400">
+                No alert contacts yet.
+                <Link
+                    href="/alert-contacts/create"
+                    class="font-medium text-zinc-900 underline-offset-2 hover:underline dark:text-zinc-100"
+                    >Add one</Link
+                >
+                to hear about downtime.
+            </p>
         </fieldset>
 
         <div class="flex justify-end gap-3 border-t border-zinc-200 px-6 py-4 dark:border-zinc-800">

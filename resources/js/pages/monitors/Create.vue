@@ -3,8 +3,11 @@ import { Head, Link } from '@inertiajs/vue3';
 
 import MonitorForm from '../../components/MonitorForm.vue';
 import AppLayout from '../../layouts/AppLayout.vue';
+import type { AlertContact } from '../../types/alert-contact';
 
 defineOptions({ layout: AppLayout });
+
+defineProps<{ contacts: AlertContact[] }>();
 </script>
 
 <template>
@@ -19,5 +22,5 @@ defineOptions({ layout: AppLayout });
 
     <h1 class="mt-2 text-2xl font-semibold tracking-tight">Add monitor</h1>
 
-    <MonitorForm class="mt-6" />
+    <MonitorForm class="mt-6" :contacts="contacts" />
 </template>

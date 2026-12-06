@@ -11,6 +11,7 @@ const form = useForm({
     kind: props.contact?.kind ?? ('email' as AlertKind),
     target: props.contact?.target ?? '',
     enabled: props.contact?.enabled ?? true,
+    alert_all_monitors: true,
 });
 
 const kinds: { value: AlertKind; label: string; description: string }[] = [
@@ -133,6 +134,21 @@ function submit() {
                 </label>
                 <p id="enabled-help" class="mt-1.5 ml-6.5 text-sm text-zinc-600 dark:text-zinc-400">
                     When off, this contact receives no alerts. Test alerts still work.
+                </p>
+            </div>
+
+            <div v-if="!contact">
+                <label class="flex w-fit cursor-pointer items-center gap-2.5 text-sm font-medium">
+                    <input
+                        v-model="form.alert_all_monitors"
+                        type="checkbox"
+                        aria-describedby="alert_all_monitors-help"
+                        class="size-4 rounded border-zinc-300 accent-emerald-600 dark:accent-emerald-500"
+                    />
+                    Alert for all monitors
+                </label>
+                <p id="alert_all_monitors-help" class="mt-1.5 ml-6.5 text-sm text-zinc-600 dark:text-zinc-400">
+                    Adds this contact to every existing monitor. You can change it per monitor later.
                 </p>
             </div>
         </div>
