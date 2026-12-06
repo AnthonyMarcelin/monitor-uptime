@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import AppLogo from '../../components/AppLogo.vue';
+import MonitorStatus from '../../components/MonitorStatus.vue';
 import StatusBar from '../../components/StatusBar.vue';
+import { useNow } from '../../composables/useNow';
 import AppLayout from '../../layouts/AppLayout.vue';
+import { formatInterval } from '../../lib/format';
 import type { ListFilters, MonitorRow, Period } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
@@ -13,64 +16,7 @@ const props = defineProps<{ monitors: MonitorRow[]; filters: ListFilters }>();
 
 usePoll(30_000, { only: ['monitors'] });
 
-const now = ref(Date.now());
-let clock: number | undefined;
-
-onMounted(() => {
-    clock = window.setInterval(() => (now.value = Date.now()), 30_000);
-});
-
-onUnmounted(() => window.clearInterval(clock));
-
-function formatSince(iso: string): string {
-    const minutes = Math.floor((now.value - new Date(iso).getTime()) / 60_000);
-
-    if (minutes < 1) {
-        return 'just now';
-    }
-
-    if (minutes < 60) {
-        return `${minutes} min`;
-    }
-
-    const hours = Math.floor(minutes / 60);
-
-    if (hours < 24) {
-        return `${hours} h ${minutes % 60} min`;
-    }
-
-    return `${Math.floor(hours / 24)} d ${hours % 24} h`;
-}
-
-function statusLabel(monitor: MonitorRow): string {
-    if (monitor.paused) {
-        return 'Paused';
-    }
-
-    if (monitor.status === null || monitor.status_changed_at === null) {
-        return 'Not checked yet';
-    }
-
-    const since = formatSince(monitor.status_changed_at);
-
-    return monitor.status === 'up' ? `Up ${since}` : `Down ${since}`;
-}
-
-function statusDot(monitor: MonitorRow): string {
-    if (monitor.paused) {
-        return 'bg-amber-500';
-    }
-
-    if (monitor.status === 'up') {
-        return 'bg-emerald-500';
-    }
-
-    if (monitor.status === 'down') {
-        return 'bg-red-600';
-    }
-
-    return 'bg-zinc-400';
-}
+const now = useNow(30_000);
 
 type State = 'down' | 'unknown' | 'up' | 'paused';
 type Filter = 'all' | State;
@@ -191,18 +137,6 @@ const periodLabel = computed(() => {
 function clearFilters() {
     search.value = '';
     filter.value = 'all';
-}
-
-function formatInterval(seconds: number): string {
-    if (seconds % 3600 === 0) {
-        return `Every ${seconds / 3600} h`;
-    }
-
-    if (seconds % 60 === 0) {
-        return `Every ${seconds / 60} min`;
-    }
-
-    return `Every ${seconds} s`;
 }
 
 const confirmingId = ref<number | null>(null);
@@ -351,20 +285,15 @@ function confirmDelete(id: number) {
                     class="border-t border-zinc-200 transition-colors duration-150 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
                 >
                     <td class="px-4 py-3">
-                        <span
-                            class="flex items-center gap-2"
-                            :class="
-                                monitor.status === 'down' && !monitor.paused
-                                    ? 'font-medium text-red-700 dark:text-red-400'
-                                    : 'text-zinc-600 dark:text-zinc-400'
-                            "
-                        >
-                            <span class="size-2 shrink-0 rounded-full" :class="statusDot(monitor)" aria-hidden="true" />
-                            <span class="sr-only tabular-nums sm:not-sr-only">{{ statusLabel(monitor) }}</span>
-                        </span>
+                        <MonitorStatus :monitor="monitor" :now="now" label-class="sr-only sm:not-sr-only" />
                     </td>
                     <td class="px-4 py-3">
-                        <div class="truncate font-medium">{{ monitor.name }}</div>
+                        <Link
+                            :href="`/monitors/${monitor.id}`"
+                            class="block truncate rounded-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                        >
+                            {{ monitor.name }}
+                        </Link>
                         <div
                             class="truncate font-mono text-[0.8125rem] text-zinc-600 dark:text-zinc-400"
                             :title="monitor.url"

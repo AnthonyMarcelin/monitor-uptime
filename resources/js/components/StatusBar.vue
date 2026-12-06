@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
+import { formatUptime } from '../lib/format';
 import type { Bar, BarStatus } from '../types/monitor';
 
 const props = defineProps<{ bars: Bar[]; uptime: number | null; label: string }>();
@@ -17,13 +18,7 @@ const labels: Record<BarStatus, string> = {
     no_data: 'No data',
 };
 
-const uptimeLabel = computed(() => {
-    if (props.uptime === null) {
-        return 'No data';
-    }
-
-    return `${Math.floor(props.uptime * 100) / 100}%`;
-});
+const uptimeLabel = computed(() => formatUptime(props.uptime));
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

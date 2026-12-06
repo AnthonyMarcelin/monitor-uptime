@@ -39,3 +39,36 @@ export type ListFilters = {
     from: string | null;
     to: string | null;
 };
+
+export type Check = {
+    id: number;
+    checked_at: string;
+    up: boolean;
+    status_code: number | null;
+    latency_ms: number | null;
+    error: string | null;
+};
+
+export type Incident = {
+    id: number;
+    started_at: string;
+    resolved_at: string | null;
+    cause: string | null;
+};
+
+export type PeriodUptime = {
+    period: '24h' | '7d' | '30d' | '365d';
+    percent: number | null;
+    incidents: number;
+    downtime_seconds: number;
+};
+
+export type LatencyPeriod = '1h' | '24h' | '7d' | '30d';
+
+export type Latency = {
+    period: LatencyPeriod;
+    points: Bar[];
+    average_ms: number | null;
+    min_ms: number | null;
+    max_ms: number | null;
+};
