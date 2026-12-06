@@ -1,8 +1,10 @@
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 
 use crate::models::Monitor;
+use crate::monitor_rows::monitor_rows;
 
 #[laravel::input(fills = Monitor)]
 #[validate(authenticated)]
@@ -49,7 +51,7 @@ pub struct MonitorForm {
 
 #[laravel::auth::page(home)]
 pub async fn index() -> laravel::Result<Page> {
-    let monitors = Monitor::query().order_by(Monitor::name).get().await?;
+    let monitors = monitor_rows(Timestamp::now()).await?;
 
     Ok(inertia::render("monitors/Index", props! { monitors }))
 }
