@@ -14,6 +14,9 @@ const form = useForm({
     status_code_min: props.monitor?.status_code_min ?? 200,
     status_code_max: props.monitor?.status_code_max ?? 299,
     follow_redirects: props.monitor?.follow_redirects ?? true,
+    required_keyword: props.monitor?.required_keyword ?? '',
+    forbidden_keyword: props.monitor?.forbidden_keyword ?? '',
+    min_body_bytes: props.monitor?.min_body_bytes ?? '',
 });
 
 const intervalPresets = [
@@ -215,6 +218,97 @@ function submit() {
                 </label>
                 <p id="follow_redirects-help" class="mt-1.5 ml-6.5 text-sm text-zinc-600 dark:text-zinc-400">
                     When off, a 3xx response is checked against the range above.
+                </p>
+            </div>
+        </fieldset>
+
+        <fieldset class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
+            <legend class="sr-only">Content checks</legend>
+            <h2 class="text-sm font-semibold" aria-hidden="true">Content checks</h2>
+
+            <div>
+                <label for="required_keyword" class="block text-sm font-medium">Required keyword</label>
+                <input
+                    id="required_keyword"
+                    v-model="form.required_keyword"
+                    type="text"
+                    placeholder="Add to cart"
+                    autocomplete="off"
+                    :aria-invalid="form.errors.required_keyword ? 'true' : undefined"
+                    aria-describedby="required_keyword-help"
+                    class="field"
+                    :class="{ 'field-invalid': form.errors.required_keyword }"
+                />
+                <p
+                    id="required_keyword-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.required_keyword
+                            ? 'text-red-700 dark:text-red-400'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{ form.errors.required_keyword ?? 'Down if this text is missing from the page. Case-sensitive.' }}
+                </p>
+            </div>
+
+            <div>
+                <label for="forbidden_keyword" class="block text-sm font-medium">Forbidden keyword</label>
+                <input
+                    id="forbidden_keyword"
+                    v-model="form.forbidden_keyword"
+                    type="text"
+                    placeholder="Fatal error"
+                    autocomplete="off"
+                    :aria-invalid="form.errors.forbidden_keyword ? 'true' : undefined"
+                    aria-describedby="forbidden_keyword-help"
+                    class="field"
+                    :class="{ 'field-invalid': form.errors.forbidden_keyword }"
+                />
+                <p
+                    id="forbidden_keyword-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.forbidden_keyword
+                            ? 'text-red-700 dark:text-red-400'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{ form.errors.forbidden_keyword ?? 'Down if this text appears, like an error message.' }}
+                </p>
+            </div>
+
+            <div>
+                <label for="min_body_bytes" class="block text-sm font-medium">Minimum body size</label>
+                <div class="relative mt-2 w-40">
+                    <input
+                        id="min_body_bytes"
+                        v-model.number="form.min_body_bytes"
+                        type="number"
+                        min="1"
+                        placeholder="500"
+                        :aria-invalid="form.errors.min_body_bytes ? 'true' : undefined"
+                        aria-describedby="min_body_bytes-help"
+                        class="field mt-0 pr-14 tabular-nums"
+                        :class="{ 'field-invalid': form.errors.min_body_bytes }"
+                    />
+                    <span
+                        class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-zinc-500"
+                        aria-hidden="true"
+                    >
+                        bytes
+                    </span>
+                </div>
+                <p
+                    id="min_body_bytes-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.min_body_bytes
+                            ? 'text-red-700 dark:text-red-400'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{ form.errors.min_body_bytes ?? 'Down if the page is smaller, like a blank page.' }}
                 </p>
             </div>
         </fieldset>
