@@ -2,11 +2,12 @@
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 
+import LatencyChart from '../../components/LatencyChart.vue';
 import MonitorStatus from '../../components/MonitorStatus.vue';
 import { useNow } from '../../composables/useNow';
 import AppLayout from '../../layouts/AppLayout.vue';
 import { formatAgo, formatDateTime, formatDuration, formatInterval, formatUptime } from '../../lib/format';
-import type { Check, Incident, Latency, Monitor, PeriodUptime } from '../../types/monitor';
+import type { Check, Incident, Latency, LatencyPeriod, Monitor, PeriodUptime } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
 
@@ -62,6 +63,19 @@ function incidentDuration(incident: Incident): string {
     const end = incident.resolved_at === null ? now.value : new Date(incident.resolved_at).getTime();
 
     return formatDuration(end - new Date(incident.started_at).getTime());
+}
+
+const loadingLatency = ref(false);
+
+function changeLatencyPeriod(period: LatencyPeriod) {
+    router.get(`/monitors/${props.monitor.id}`, period === '24h' ? {} : { latency: period }, {
+        only: ['latency'],
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+        onStart: () => (loadingLatency.value = true),
+        onFinish: () => (loadingLatency.value = false),
+    });
 }
 
 const confirmingDelete = ref(false);
@@ -189,6 +203,8 @@ function confirmDelete() {
             </div>
         </dl>
     </section>
+
+    <LatencyChart class="mt-8" :latency="latency" :loading="loadingLatency" @change-period="changeLatencyPeriod" />
 
     <section class="mt-8">
         <h2 class="text-base font-semibold">Incidents</h2>

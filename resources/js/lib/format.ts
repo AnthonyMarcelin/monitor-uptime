@@ -1,3 +1,6 @@
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
 export function formatDuration(ms: number): string {
     const minutes = Math.floor(ms / 60_000);
 
@@ -57,4 +60,32 @@ export function formatDateTime(iso: string): string {
         hour: '2-digit',
         minute: '2-digit',
     });
+}
+
+function time(iso: string): string {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function localDay(iso: string): string {
+    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function utcDay(iso: string): string {
+    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+export function formatRange(range: { starts_at: string; ends_at: string }): string {
+    const start = new Date(range.starts_at);
+    const duration = new Date(range.ends_at).getTime() - start.getTime();
+
+    if (duration < DAY) {
+        const hours = `${time(range.starts_at)} – ${time(range.ends_at)}`;
+        const isToday = start.toDateString() === new Date().toDateString();
+
+        return isToday && duration < 6 * HOUR ? hours : `${localDay(range.starts_at)}, ${hours}`;
+    }
+
+    const lastDay = new Date(new Date(range.ends_at).getTime() - DAY).toISOString();
+
+    return duration === DAY ? utcDay(range.starts_at) : `${utcDay(range.starts_at)} – ${utcDay(lastDay)}`;
 }

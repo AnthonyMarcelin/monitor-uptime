@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import { formatUptime } from '../lib/format';
+import { formatRange, formatUptime } from '../lib/format';
 import type { Bar, BarStatus } from '../types/monitor';
 
 const props = defineProps<{ bars: Bar[]; uptime: number | null; label: string }>();
@@ -20,37 +20,8 @@ const labels: Record<BarStatus, string> = {
 
 const uptimeLabel = computed(() => formatUptime(props.uptime));
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-
-function time(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-function day(iso: string): string {
-    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' });
-}
-
-function range(bar: Bar): string {
-    const duration = new Date(bar.ends_at).getTime() - new Date(bar.starts_at).getTime();
-
-    if (duration < 6 * HOUR) {
-        return `${time(bar.starts_at)} – ${time(bar.ends_at)}`;
-    }
-
-    if (duration < DAY) {
-        const date = new Date(bar.starts_at).toLocaleDateString([], { month: 'short', day: 'numeric' });
-
-        return `${date}, ${time(bar.starts_at)} – ${time(bar.ends_at)}`;
-    }
-
-    const lastDay = new Date(new Date(bar.ends_at).getTime() - DAY).toISOString();
-
-    return duration === DAY ? day(bar.starts_at) : `${day(bar.starts_at)} – ${day(lastDay)}`;
-}
-
 function tooltip(bar: Bar): string {
-    const parts = [range(bar), labels[bar.status]];
+    const parts = [formatRange(bar), labels[bar.status]];
 
     if (bar.latency_ms !== null) {
         parts.push(`${bar.latency_ms} ms`);
