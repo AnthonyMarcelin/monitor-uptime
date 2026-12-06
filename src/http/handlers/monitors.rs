@@ -33,6 +33,15 @@ pub struct MonitorForm {
 
     #[serde(default)]
     follow_redirects: bool,
+
+    #[validate(max_length(255), label = "required keyword")]
+    required_keyword: Option<String>,
+
+    #[validate(max_length(255), label = "forbidden keyword")]
+    forbidden_keyword: Option<String>,
+
+    #[validate(min_value(1), max_value(10485760), label = "minimum body size")]
+    min_body_bytes: Option<i32>,
 }
 
 #[laravel::auth::page(home)]

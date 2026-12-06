@@ -351,3 +351,97 @@ async fn guests_cannot_see_the_forms(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+fn form_with_guards<'a>(required: &'a str, forbidden: &'a str, min_bytes: &'a str) -> Vec<(&'a str, &'a str)> {
+    let mut form = valid_form();
+    form.push(("required_keyword", required));
+    form.push(("forbidden_keyword", forbidden));
+    form.push(("min_body_bytes", min_bytes));
+    form
+}
+
+#[laravel::test]
+async fn content_guards_are_saved_from_the_form(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .form(form_with_guards("Add to cart", "Fatal error", "500"))
+        .await
+        .assert_redirect_to("/monitors");
+
+    let monitor = Monitor::query().first().await?.expect("a monitor was created");
+    assert_eq!(monitor.required_keyword.as_deref(), Some("Add to cart"));
+    assert_eq!(monitor.forbidden_keyword.as_deref(), Some("Fatal error"));
+    assert_eq!(monitor.min_body_bytes, Some(500));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn empty_content_guards_are_saved_as_null(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .form(form_with_guards("", "  ", ""))
+        .await
+        .assert_redirect_to("/monitors");
+
+    let monitor = Monitor::query().first().await?.expect("a monitor was created");
+    assert_eq!(monitor.required_keyword, None);
+    assert_eq!(monitor.forbidden_keyword, None);
+    assert_eq!(monitor.min_body_bytes, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn invalid_content_guards_are_rejected(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let too_long = "x".repeat(256);
+
+    let cases = [
+        ("required_keyword", form_with_guards(&too_long, "", "")),
+        ("forbidden_keyword", form_with_guards("", &too_long, "")),
+        ("min_body_bytes", form_with_guards("", "", "0")),
+        ("min_body_bytes", form_with_guards("", "", "10485761")),
+    ];
+
+    for (field, form) in cases {
+        app.post("/monitors")
+            .acting_as(&user)
+            .from("/monitors/create")
+            .form(form)
+            .await
+            .assert_redirect_back_with_errors(&[field]);
+    }
+
+    assert!(Monitor::all().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_content_guard_is_cleared_on_edit(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let monitor = create!(Monitor {
+        name: "Shop",
+        url: "https://example.com",
+        required_keyword: Some("Add to cart"),
+        min_body_bytes: Some(500),
+    })
+    .await?;
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .form(form_with_guards("", "", ""))
+        .await
+        .assert_redirect_to("/monitors");
+
+    let updated = Monitor::find_or_fail(monitor.id).await?;
+    assert_eq!(updated.required_keyword, None);
+    assert_eq!(updated.min_body_bytes, None);
+
+    Ok(())
+}
