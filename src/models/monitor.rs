@@ -18,6 +18,7 @@ pub enum MonitorKind {
     #[default]
     Http,
     Heartbeat,
+    Port,
 }
 
 #[model]
@@ -28,6 +29,8 @@ pub struct Monitor {
     pub kind: MonitorKind,
     pub url: Option<String>,
     pub heartbeat_token: Option<String>,
+    pub host: Option<String>,
+    pub port: Option<i32>,
     #[default]
     pub grace_seconds: i32,
     #[default]
@@ -79,9 +82,10 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn target(&self) -> String {
-        match &self.url {
-            Some(url) => url.clone(),
-            None => format!("The heartbeat of {}", self.name),
+        match (self.kind, &self.url, &self.host, self.port) {
+            (MonitorKind::Port, _, Some(host), Some(port)) => format!("{host}:{port}"),
+            (_, Some(url), _, _) => url.clone(),
+            _ => format!("The heartbeat of {}", self.name),
         }
     }
 }

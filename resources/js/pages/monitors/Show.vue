@@ -7,6 +7,7 @@ import LatencyChart from '../../components/LatencyChart.vue';
 import MonitorStatus from '../../components/MonitorStatus.vue';
 import { useNow } from '../../composables/useNow';
 import AppLayout from '../../layouts/AppLayout.vue';
+import { monitorTarget } from '../../lib/monitor';
 import { formatAgo, formatDateTime, formatDuration, formatInterval, formatUptime } from '../../lib/format';
 import type { Check, Incident, Latency, LatencyPeriod, Monitor, PeriodUptime } from '../../types/monitor';
 
@@ -33,6 +34,7 @@ const periodLabels: Record<PeriodUptime['period'], string> = {
 };
 
 const isHttp = computed(() => props.monitor.kind === 'http');
+const isHeartbeat = computed(() => props.monitor.kind === 'heartbeat');
 
 const usesHttps = computed(() => props.monitor.url?.startsWith('https://') ?? false);
 
@@ -187,8 +189,13 @@ function confirmDelete() {
                 >
                     {{ monitor.url }}
                 </a>
-                <span v-if="monitor.url" aria-hidden="true">·</span>
-                <span v-if="isHttp">HTTP, {{ formatInterval(monitor.interval_seconds).toLowerCase() }}</span>
+                <span v-if="monitor.kind === 'port'" class="truncate font-mono text-[0.8125rem]">
+                    {{ monitorTarget(monitor) }}
+                </span>
+                <span v-if="!isHeartbeat" aria-hidden="true">·</span>
+                <span v-if="!isHeartbeat">
+                    {{ isHttp ? 'HTTP' : 'TCP port' }}, {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
+                </span>
                 <span v-else>
                     Heartbeat, expected {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
                     <template v-if="monitor.grace_seconds > 0">
@@ -229,7 +236,7 @@ function confirmDelete() {
 
         <div class="min-w-0 px-5 py-4">
             <h2 class="text-xs font-medium tracking-wide text-zinc-500 uppercase">
-                {{ isHttp ? 'Last check' : 'Last ping' }}
+                {{ isHeartbeat ? 'Last ping' : 'Last check' }}
             </h2>
             <template v-if="last_check">
                 <p class="mt-2 text-base tabular-nums">
@@ -247,7 +254,7 @@ function confirmDelete() {
                 </p>
             </template>
             <p v-else class="mt-2 text-base text-zinc-600 dark:text-zinc-400">
-                {{ isHttp ? 'Not checked yet' : 'No ping yet' }}
+                {{ isHeartbeat ? 'No ping yet' : 'Not checked yet' }}
             </p>
         </div>
 
@@ -344,7 +351,7 @@ function confirmDelete() {
     </section>
 
     <LatencyChart
-        v-if="isHttp"
+        v-if="!isHeartbeat"
         class="mt-8"
         :latency="latency"
         :loading="loadingLatency"

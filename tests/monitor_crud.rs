@@ -14,6 +14,7 @@ async fn create_account() -> laravel::Result<User> {
 fn valid_form() -> Vec<(&'static str, &'static str)> {
     vec![
         ("name", "Example"),
+        ("kind", "http"),
         ("url", "https://example.com"),
         ("interval_seconds", "60"),
         ("timeout_seconds", "10"),

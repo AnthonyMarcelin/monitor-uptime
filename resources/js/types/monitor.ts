@@ -4,6 +4,8 @@ export type Monitor = {
     kind: MonitorKind;
     url: string | null;
     heartbeat_token: string | null;
+    host: string | null;
+    port: number | null;
     grace_seconds: number;
     interval_seconds: number;
     timeout_seconds: number;
@@ -25,7 +27,7 @@ export type Monitor = {
     domain_error: string | null;
 };
 
-export type MonitorKind = 'http' | 'heartbeat';
+export type MonitorKind = 'http' | 'heartbeat' | 'port';
 
 export type MonitorStatus = 'up' | 'down';
 

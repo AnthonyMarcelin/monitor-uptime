@@ -172,6 +172,7 @@ async fn changing_the_url_resets_the_domain(app: Application) -> laravel::Result
         .acting_as(&user)
         .form([
             ("name", "Example"),
+            ("kind", "http"),
             ("url", "https://example.net"),
             ("interval_seconds", "60"),
             ("timeout_seconds", "10"),

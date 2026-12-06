@@ -21,7 +21,7 @@ pub async fn record_result(mut monitor: Monitor, result: CheckResult, now: Times
         MonitorKind::Heartbeat if result.up => {
             Some(heartbeat_deadline(monitor.interval_seconds, monitor.grace_seconds, now))
         }
-        MonitorKind::Http if !result.up && status != Some(MonitorStatus::Down) => {
+        MonitorKind::Http | MonitorKind::Port if !result.up && status != Some(MonitorStatus::Down) => {
             let recheck_at = now + RECHECK_AFTER_SECONDS.seconds();
             Some(
                 monitor
@@ -114,7 +114,7 @@ fn next_state(monitor: &Monitor, up: bool) -> (Option<MonitorStatus>, i16) {
 
     let failure_streak = monitor.failure_streak.saturating_add(1);
     let confirmations = match monitor.kind {
-        MonitorKind::Http => monitor.down_confirmations,
+        MonitorKind::Http | MonitorKind::Port => monitor.down_confirmations,
         MonitorKind::Heartbeat => 1,
     };
 

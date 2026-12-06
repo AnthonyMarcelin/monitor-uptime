@@ -15,6 +15,8 @@ const form = useForm({
     name: props.monitor?.name ?? '',
     kind: props.monitor?.kind ?? ('http' as MonitorKind),
     url: props.monitor?.url ?? '',
+    host: props.monitor?.host ?? '',
+    port: props.monitor?.port ?? ('' as number | ''),
     interval_seconds: props.monitor?.interval_seconds ?? 300,
     grace_seconds: props.monitor?.grace_seconds ?? 300,
     timeout_seconds: props.monitor?.timeout_seconds ?? 30,
@@ -36,11 +38,22 @@ const contactsError = computed(
 );
 
 const kinds: { value: MonitorKind; label: string; description: string }[] = [
-    { value: 'http', label: 'HTTP(S)', description: 'We request your URL and check the response.' },
-    { value: 'heartbeat', label: 'Heartbeat', description: 'Your cron job or script pings us. Silence means down.' },
+    { value: 'http', label: 'HTTP(S)', description: 'We request a URL and check the response.' },
+    { value: 'port', label: 'Port', description: 'We open a TCP connection to a host.' },
+    { value: 'heartbeat', label: 'Heartbeat', description: 'Your cron job pings us. Silence means down.' },
 ];
 
 const isHttp = computed(() => form.kind === 'http');
+const isPort = computed(() => form.kind === 'port');
+const isHeartbeat = computed(() => form.kind === 'heartbeat');
+
+const commonPorts = [
+    { port: 22, label: 'SSH' },
+    { port: 587, label: 'SMTP' },
+    { port: 3306, label: 'MySQL' },
+    { port: 5432, label: 'PostgreSQL' },
+    { port: 6379, label: 'Redis' },
+];
 
 const intervalPresets = [
     { seconds: 30, label: '30 seconds' },
@@ -104,7 +117,7 @@ function submit() {
     >
         <fieldset class="p-6">
             <legend class="text-sm font-semibold">Type</legend>
-            <div class="mt-3 grid gap-2 sm:grid-cols-2">
+            <div class="mt-3 grid gap-2 sm:grid-cols-3">
                 <label
                     v-for="kind in kinds"
                     :key="kind.value"
@@ -172,6 +185,70 @@ function submit() {
                     {{ form.errors.url }}
                 </p>
             </div>
+
+            <div v-if="isPort" class="grid gap-x-3 gap-y-5 sm:grid-cols-[1fr_8rem]">
+                <div>
+                    <label for="host" class="block text-sm font-medium">Host</label>
+                    <input
+                        id="host"
+                        v-model="form.host"
+                        type="text"
+                        placeholder="db.example.com"
+                        autocomplete="off"
+                        spellcheck="false"
+                        :aria-invalid="form.errors.host ? 'true' : undefined"
+                        aria-describedby="host-help"
+                        class="field font-mono"
+                        :class="{ 'field-invalid': form.errors.host }"
+                    />
+                    <p
+                        id="host-help"
+                        class="mt-2 text-sm"
+                        :class="
+                            form.errors.host ? 'text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400'
+                        "
+                    >
+                        {{ form.errors.host ?? 'A domain name or an IP address, without https://.' }}
+                    </p>
+                </div>
+
+                <div>
+                    <label for="port" class="block text-sm font-medium">Port</label>
+                    <input
+                        id="port"
+                        v-model.number="form.port"
+                        type="number"
+                        min="1"
+                        max="65535"
+                        placeholder="5432"
+                        :aria-invalid="form.errors.port ? 'true' : undefined"
+                        aria-describedby="port-error"
+                        class="field font-mono tabular-nums"
+                        :class="{ 'field-invalid': form.errors.port }"
+                    />
+                    <p v-if="form.errors.port" id="port-error" class="mt-2 text-sm text-red-700 dark:text-red-400">
+                        {{ form.errors.port }}
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5 sm:col-span-2">
+                    <span class="mr-1 text-sm text-zinc-600 dark:text-zinc-400">Common:</span>
+                    <button
+                        v-for="common in commonPorts"
+                        :key="common.port"
+                        type="button"
+                        class="btn btn-small btn-secondary gap-1.5"
+                        :aria-pressed="form.port === common.port"
+                        :class="{
+                            'border-emerald-600 bg-emerald-50/60 dark:border-emerald-500 dark:bg-emerald-950/30':
+                                form.port === common.port,
+                        }"
+                        @click="form.port = common.port"
+                    >
+                        {{ common.label }} <span class="font-mono text-zinc-500 tabular-nums">{{ common.port }}</span>
+                    </button>
+                </div>
+            </div>
         </fieldset>
 
         <fieldset class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
@@ -180,7 +257,7 @@ function submit() {
 
             <div>
                 <label for="interval_seconds" class="block text-sm font-medium">
-                    {{ isHttp ? 'Check every' : 'Expect a ping every' }}
+                    {{ isHeartbeat ? 'Expect a ping every' : 'Check every' }}
                 </label>
                 <select
                     id="interval_seconds"
@@ -201,12 +278,16 @@ function submit() {
                 >
                     {{ form.errors.interval_seconds }}
                 </p>
-                <p v-else-if="!isHttp" id="interval_seconds-help" class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+                <p
+                    v-else-if="isHeartbeat"
+                    id="interval_seconds-help"
+                    class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
+                >
                     How often your job runs.
                 </p>
             </div>
 
-            <div v-if="!isHttp">
+            <div v-if="isHeartbeat">
                 <label for="grace_seconds" class="block text-sm font-medium">Grace period</label>
                 <select
                     id="grace_seconds"
@@ -236,7 +317,7 @@ function submit() {
                 </p>
             </div>
 
-            <div v-if="isHttp">
+            <div v-if="!isHeartbeat">
                 <label for="timeout_seconds" class="block text-sm font-medium">Timeout</label>
                 <div class="relative mt-2 w-40">
                     <input
@@ -270,7 +351,7 @@ function submit() {
                 </p>
             </div>
 
-            <div v-if="isHttp">
+            <div v-if="!isHeartbeat">
                 <label for="down_confirmations" class="block text-sm font-medium">Confirm down after</label>
                 <select
                     id="down_confirmations"

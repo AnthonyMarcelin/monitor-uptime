@@ -1,7 +1,10 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use laravel::http::client::{Client, Error, reqwest};
 use laravel::prelude::*;
+
+use tokio::net::TcpStream;
+use tokio::time::timeout;
 
 use crate::models::Monitor;
 
@@ -49,6 +52,27 @@ impl Default for Checker {
 }
 
 impl Checker {
+    pub async fn check_port(&self, monitor: &Monitor) -> CheckResult {
+        let (Some(host), Some(port)) = (monitor.host.as_deref(), monitor.port) else {
+            return CheckResult::failed("The monitor has no host or port".to_string());
+        };
+        let Ok(port) = u16::try_from(port) else {
+            return CheckResult::failed(format!("Invalid port {port}"));
+        };
+
+        let limit = Duration::from_secs(monitor.timeout_seconds.unsigned_abs().into());
+        let started = Instant::now();
+
+        match timeout(limit, TcpStream::connect((host, port))).await {
+            Ok(Ok(_stream)) => CheckResult {
+                latency_ms: Some(i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX)),
+                ..CheckResult::passed()
+            },
+            Ok(Err(error)) => CheckResult::failed(format!("Could not connect to {host}:{port}: {error}")),
+            Err(_elapsed) => CheckResult::failed(format!("Timed out after {} s", monitor.timeout_seconds)),
+        }
+    }
+
     pub async fn check(&self, monitor: &Monitor) -> CheckResult {
         let Some(url) = monitor.url.as_deref() else {
             return CheckResult::failed("The monitor has no URL".to_string());

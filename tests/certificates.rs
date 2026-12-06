@@ -100,6 +100,7 @@ async fn due_certificate_checks_are_queued_once_a_day(_app: Application) -> lara
 fn edit_form(url: &'static str, check_ssl: &'static str) -> Vec<(&'static str, &'static str)> {
     vec![
         ("name", "Example"),
+        ("kind", "http"),
         ("url", url),
         ("interval_seconds", "60"),
         ("timeout_seconds", "10"),

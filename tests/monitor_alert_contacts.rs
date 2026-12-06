@@ -31,6 +31,7 @@ async fn create_monitor(name: &str) -> laravel::Result<Monitor> {
 fn monitor_form(contact_ids: &[u64]) -> Vec<(String, String)> {
     let mut form: Vec<(String, String)> = [
         ("name", "Example"),
+        ("kind", "http"),
         ("url", "https://example.com"),
         ("interval_seconds", "60"),
         ("timeout_seconds", "10"),

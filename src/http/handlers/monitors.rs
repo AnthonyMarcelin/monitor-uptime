@@ -16,12 +16,20 @@ pub struct MonitorForm {
     #[validate(required, max_length(255))]
     name: String,
 
-    #[serde(default)]
+    #[validate(required, label = "type")]
     kind: MonitorKind,
 
     #[fill(skip)]
-    #[validate(required_unless(kind, "heartbeat"), url, max_length(2048), label = "URL")]
+    #[validate(required_if(kind, "http"), url, max_length(2048), label = "URL")]
     url: Option<String>,
+
+    #[fill(skip)]
+    #[validate(required_if(kind, "port"), max_length(255), regex(r"\A[^\s/:]+\z"), label = "host")]
+    host: Option<String>,
+
+    #[fill(skip)]
+    #[validate(required_if(kind, "port"), min_value(1), max_value(65535), label = "port")]
+    port: Option<i32>,
 
     #[validate(required, min_value(30), max_value(86400), label = "check interval")]
     interval_seconds: i32,
@@ -80,20 +88,27 @@ impl MonitorForm {
     fn monitor_url(&self) -> Option<String> {
         match self.kind {
             MonitorKind::Http => self.url.clone(),
-            MonitorKind::Heartbeat => None,
+            MonitorKind::Heartbeat | MonitorKind::Port => None,
+        }
+    }
+
+    fn monitor_address(&self) -> (Option<String>, Option<i32>) {
+        match self.kind {
+            MonitorKind::Port => (self.host.as_deref().map(|host| host.trim().to_lowercase()), self.port),
+            MonitorKind::Http | MonitorKind::Heartbeat => (None, None),
         }
     }
 
     fn first_check_at(&self, now: Timestamp) -> Option<Timestamp> {
         match self.kind {
-            MonitorKind::Http => None,
+            MonitorKind::Http | MonitorKind::Port => None,
             MonitorKind::Heartbeat => Some(heartbeat_deadline(self.interval_seconds, self.grace_seconds, now)),
         }
     }
 
     fn new_token(&self, current: Option<String>) -> Option<String> {
         match self.kind {
-            MonitorKind::Http => current,
+            MonitorKind::Http | MonitorKind::Port => current,
             MonitorKind::Heartbeat => current.or_else(|| Some(str::random(32))),
         }
     }
@@ -160,8 +175,11 @@ pub async fn create() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    let (host, port) = form.monitor_address();
     let monitor = create!(Monitor {
         url: form.monitor_url(),
+        host: host,
+        port: port,
         heartbeat_token: form.new_token(None),
         next_check_at: form.first_check_at(Timestamp::now()),
         ..&form
@@ -202,8 +220,12 @@ pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> la
     };
     let heartbeat_token = form.new_token(monitor.heartbeat_token.clone());
 
+    let (host, port) = form.monitor_address();
+
     update!(monitor {
         url: url,
+        host: host,
+        port: port,
         heartbeat_token: heartbeat_token,
         next_check_at: next_check_at,
         ..&form

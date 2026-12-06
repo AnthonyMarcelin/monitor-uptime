@@ -8,6 +8,7 @@ import StatusBar from '../../components/StatusBar.vue';
 import { useNow } from '../../composables/useNow';
 import AppLayout from '../../layouts/AppLayout.vue';
 import { formatDateTime, formatDuration, formatInterval, formatUptime } from '../../lib/format';
+import { monitorTarget } from '../../lib/monitor';
 import type { LatestIncident, ListFilters, MonitorRow, Overview, Period } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
@@ -56,7 +57,8 @@ const visibleMonitors = computed(() => {
 
     const matching = props.monitors.filter((monitor) => {
         const matchesSearch =
-            monitor.name.toLowerCase().includes(query) || (monitor.url?.toLowerCase().includes(query) ?? false);
+            monitor.name.toLowerCase().includes(query) ||
+            (monitorTarget(monitor)?.toLowerCase().includes(query) ?? false);
         const matchesFilter = filter.value === 'all' || stateOf(monitor) === filter.value;
 
         return matchesSearch && matchesFilter;
@@ -356,11 +358,11 @@ function confirmDelete(id: number) {
                             {{ monitor.name }}
                         </Link>
                         <div
-                            v-if="monitor.url"
+                            v-if="monitorTarget(monitor)"
                             class="truncate font-mono text-[0.8125rem] text-zinc-600 dark:text-zinc-400"
-                            :title="monitor.url"
+                            :title="monitorTarget(monitor) ?? undefined"
                         >
-                            {{ monitor.url }}
+                            {{ monitorTarget(monitor) }}
                         </div>
                         <div v-else class="truncate text-[0.8125rem] text-zinc-600 dark:text-zinc-400">Heartbeat</div>
                     </td>
