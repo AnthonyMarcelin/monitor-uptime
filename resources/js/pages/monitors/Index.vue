@@ -7,14 +7,19 @@ import MonitorStatus from '../../components/MonitorStatus.vue';
 import StatusBar from '../../components/StatusBar.vue';
 import { useNow } from '../../composables/useNow';
 import AppLayout from '../../layouts/AppLayout.vue';
-import { formatInterval } from '../../lib/format';
-import type { ListFilters, MonitorRow, Period } from '../../types/monitor';
+import { formatDateTime, formatDuration, formatInterval, formatUptime } from '../../lib/format';
+import type { LatestIncident, ListFilters, MonitorRow, Overview, Period } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
 
-const props = defineProps<{ monitors: MonitorRow[]; filters: ListFilters }>();
+const props = defineProps<{
+    monitors: MonitorRow[];
+    overview: Overview;
+    latest_incidents: LatestIncident[];
+    filters: ListFilters;
+}>();
 
-usePoll(30_000, { only: ['monitors'] });
+usePoll(30_000, { only: ['monitors', 'overview', 'latest_incidents'] });
 
 const now = useNow(30_000);
 
@@ -98,7 +103,7 @@ function visit(data: Record<string, string>) {
         preserveState: true,
         preserveScroll: true,
         replace: true,
-        only: ['monitors', 'filters'],
+        only: ['monitors', 'overview', 'filters'],
     });
 }
 
@@ -133,6 +138,20 @@ const periodLabel = computed(() => {
 
     return labels[period === 'custom' ? '24h' : period];
 });
+
+const overviewDetail = computed(() => {
+    const { incidents, downtime_seconds } = props.overview;
+    const count = incidents === 1 ? '1 incident' : `${incidents} incidents`;
+    const downtime = downtime_seconds === 0 ? 'no downtime' : `${formatDuration(downtime_seconds * 1000)} down`;
+
+    return `${count}, ${downtime}`;
+});
+
+function incidentDuration(incident: LatestIncident): string {
+    const end = incident.resolved_at === null ? now.value : new Date(incident.resolved_at).getTime();
+
+    return formatDuration(end - new Date(incident.started_at).getTime());
+}
 
 function clearFilters() {
     search.value = '';
@@ -179,6 +198,47 @@ function confirmDelete(id: number) {
         </h1>
         <Link v-if="monitors.length > 0" href="/monitors/create" class="btn btn-primary">Add monitor</Link>
     </div>
+
+    <aside v-if="monitors.length > 0" aria-label="Overview" class="mt-6 grid gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
+        <section class="rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900">
+            <h2 class="text-sm text-zinc-600 dark:text-zinc-400">Overall uptime, {{ periodLabel.toLowerCase() }}</h2>
+            <p class="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{{ formatUptime(overview.uptime) }}</p>
+            <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{{ overviewDetail }}</p>
+        </section>
+
+        <section class="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+            <h2 class="px-5 pt-4 text-sm text-zinc-600 dark:text-zinc-400">Latest incidents</h2>
+            <p v-if="latest_incidents.length === 0" class="px-5 pt-2 pb-4 text-sm text-zinc-600 dark:text-zinc-400">
+                No incidents recorded.
+            </p>
+            <ul v-else class="mt-2 max-h-44 overflow-y-auto pb-2">
+                <li
+                    v-for="incident in latest_incidents"
+                    :key="incident.id"
+                    class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-baseline gap-3 px-5 py-1.5 text-sm"
+                >
+                    <Link
+                        :href="`/monitors/${incident.monitor.id}`"
+                        class="truncate rounded-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                    >
+                        {{ incident.monitor.name }}
+                    </Link>
+                    <span class="truncate text-zinc-600 dark:text-zinc-400" :title="incident.cause ?? ''">
+                        {{ incident.cause ?? 'Unknown cause' }}
+                    </span>
+                    <span
+                        v-if="incident.resolved_at === null"
+                        class="font-medium whitespace-nowrap text-red-700 tabular-nums dark:text-red-400"
+                    >
+                        Ongoing, {{ incidentDuration(incident) }}
+                    </span>
+                    <span v-else class="whitespace-nowrap text-zinc-600 tabular-nums dark:text-zinc-400">
+                        {{ formatDateTime(incident.started_at) }}, {{ incidentDuration(incident) }}
+                    </span>
+                </li>
+            </ul>
+        </section>
+    </aside>
 
     <div v-if="monitors.length > 0" class="mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-600 tabular-nums dark:text-zinc-400">

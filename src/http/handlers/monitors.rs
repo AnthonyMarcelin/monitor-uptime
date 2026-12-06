@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 
 use crate::models::{Check, Incident, Monitor};
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
-use crate::monitor_rows::{ListFilters, Window, monitor_rows};
+use crate::monitor_rows::{ListFilters, Window, latest_incidents, monitor_rows, overview};
 
 #[laravel::input(fills = Monitor)]
 #[validate(authenticated)]
@@ -55,8 +55,13 @@ pub async fn index(Query(filters): Query<ListFilters>) -> laravel::Result<Page> 
     let now = Timestamp::now();
     let window = Window::new(filters.period, filters.from, filters.to, now)?;
     let monitors = monitor_rows(&window, now).await?;
+    let overview = overview(&monitors);
+    let latest_incidents = latest_incidents(8).await?;
 
-    Ok(inertia::render("monitors/Index", props! { monitors, filters }))
+    Ok(inertia::render(
+        "monitors/Index",
+        props! { monitors, overview, latest_incidents, filters },
+    ))
 }
 
 pub async fn show(monitor: Monitor, Query(filters): Query<DetailFilters>) -> Page {

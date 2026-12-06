@@ -72,3 +72,11 @@ export type Latency = {
     min_ms: number | null;
     max_ms: number | null;
 };
+
+export type Overview = {
+    uptime: number | null;
+    incidents: number;
+    downtime_seconds: number;
+};
+
+export type LatestIncident = Incident & { monitor: Monitor };

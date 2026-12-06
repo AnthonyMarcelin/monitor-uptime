@@ -8,7 +8,7 @@ use laravel::time::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{Incident, Monitor};
-use crate::uptime::uptime_between;
+use crate::uptime::{Uptime, uptime_between};
 
 const HOUR: i64 = 3600;
 const DAY: i64 = 24 * HOUR;
@@ -123,6 +123,15 @@ pub struct MonitorRow {
     pub monitor: Monitor,
     pub uptime: Option<f64>,
     pub bars: Vec<Bar>,
+    #[serde(skip)]
+    pub period: Uptime,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Overview {
+    pub uptime: Option<f64>,
+    pub incidents: usize,
+    pub downtime_seconds: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, db::FromRow)]
@@ -180,13 +189,41 @@ pub async fn monitor_rows(window: &Window, now: Timestamp) -> laravel::Result<Ve
             let incidents = incidents_by_monitor.remove(&monitor.id).unwrap_or_default();
             let first_check_at = first_check_by_monitor.get(&monitor.id).copied();
 
+            let period = uptime_between(&incidents, first_check_at, window.from, window.to, now);
+
             MonitorRow {
-                uptime: uptime_between(&incidents, first_check_at, window.from, window.to, now).percent,
+                uptime: period.percent,
                 bars: bars(window, &buckets, &incidents, now),
                 monitor,
+                period,
             }
         })
         .collect())
+}
+
+pub fn overview(rows: &[MonitorRow]) -> Overview {
+    let active: Vec<&MonitorRow> = rows.iter().filter(|row| !row.monitor.paused).collect();
+    let percents: Vec<f64> = active.iter().filter_map(|row| row.period.percent).collect();
+
+    Overview {
+        uptime: if percents.is_empty() {
+            None
+        } else {
+            Some(percents.iter().sum::<f64>() / percents.len() as f64)
+        },
+        incidents: active.iter().map(|row| row.period.incidents).sum(),
+        downtime_seconds: active.iter().map(|row| row.period.downtime_seconds).sum(),
+    }
+}
+
+pub async fn latest_incidents(limit: u64) -> laravel::Result<Vec<Incident>> {
+    Incident::query()
+        .with(Incident::monitor)
+        .order_by(db::raw!("resolved_at is null").desc())
+        .order_by(Incident::started_at.desc())
+        .limit(limit)
+        .get()
+        .await
 }
 
 pub async fn buckets(window: &Window, monitor_id: Option<u64>) -> laravel::Result<Vec<Bucket>> {
