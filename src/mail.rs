@@ -24,3 +24,12 @@ pub struct MonitorUpEmail {
 pub struct TestAlertEmail {
     pub contact_name: String,
 }
+
+#[derive(Mailable)]
+#[mail(subject = "{monitor_name}: {headline}", view = "mail.expiry-reminder")]
+pub struct ExpiryReminderEmail {
+    pub monitor_name: String,
+    pub headline: String,
+    pub expires_at: String,
+    pub link: String,
+}

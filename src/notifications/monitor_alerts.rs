@@ -4,7 +4,7 @@ use laravel::notification::{Receives, ReceivesMail};
 use laravel::time::Timestamp;
 
 use crate::mail::{MonitorDownEmail, MonitorUpEmail, TestAlertEmail};
-use crate::models::{AlertContact, AlertKind};
+use crate::models::{AlertContact, AlertKind, Monitor};
 use crate::notifications::{Ntfy, NtfyMessage};
 
 pub struct MonitorDown {
@@ -101,6 +101,24 @@ impl Receives<Ntfy> for AlertContact {
     fn route(&self) -> Option<String> {
         (self.kind == AlertKind::Ntfy).then(|| self.target.clone())
     }
+}
+
+pub async fn alert_monitor_contacts<N>(monitor: &Monitor, alert: N) -> laravel::Result<()>
+where
+    N: notification::Notification<AlertContact>,
+{
+    let contacts = monitor
+        .alert_contacts()
+        .query()
+        .filter(AlertContact::enabled.eq(true))
+        .get()
+        .await?;
+
+    if !contacts.is_empty() {
+        notification::to(contacts.as_slice()).queue(alert).await?;
+    }
+
+    Ok(())
 }
 
 pub fn human_duration(seconds: i64) -> String {

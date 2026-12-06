@@ -1,0 +1,14 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ headline }}</h1>
+    <p>A reminder from monitor-uptime about {{ monitor_name }}.</p>
+
+    {% call mail.panel() %}
+        <strong>Expiry date</strong><br>
+        {{ expires_at }}
+    {% endcall %}
+
+    {{ mail.button("View monitor", link) }}
+{% endblock %}

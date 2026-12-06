@@ -3,6 +3,7 @@ use laravel::queue::{Queueable, job};
 use laravel::time::Timestamp;
 
 use crate::models::Monitor;
+use crate::notifications::{ExpiryKind, remind};
 use crate::services::{DomainExpiry, domain_expiry};
 
 #[derive(Queueable)]
@@ -25,10 +26,19 @@ impl CheckDomain {
             (None, None)
         };
 
+        let reminded_days = match (expires_at, &error) {
+            (Some(expires_at), _) => {
+                remind(&monitor, ExpiryKind::Domain, expires_at, monitor.domain_reminded_days).await?
+            }
+            (None, Some(_)) => monitor.domain_reminded_days,
+            (None, None) => None,
+        };
+
         update!(monitor {
             domain_expires_at: expires_at,
             domain_error: error,
             domain_checked_at: Some(Timestamp::now()),
+            domain_reminded_days: reminded_days,
         })
         .await?;
 

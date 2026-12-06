@@ -44,11 +44,13 @@ pub struct Monitor {
     pub ssl_expires_at: Option<Timestamp>,
     pub ssl_error: Option<String>,
     pub ssl_checked_at: Option<Timestamp>,
+    pub ssl_reminded_days: Option<i16>,
     #[default]
     pub check_domain: bool,
     pub domain_expires_at: Option<Timestamp>,
     pub domain_error: Option<String>,
     pub domain_checked_at: Option<Timestamp>,
+    pub domain_reminded_days: Option<i16>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

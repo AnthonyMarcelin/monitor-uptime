@@ -149,6 +149,7 @@ pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> la
             ssl_expires_at: None,
             ssl_error: None,
             ssl_checked_at: None,
+            ssl_reminded_days: None,
         })
         .await?;
     }
@@ -158,6 +159,7 @@ pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> la
             domain_expires_at: None,
             domain_error: None,
             domain_checked_at: None,
+            domain_reminded_days: None,
         })
         .await?;
     }

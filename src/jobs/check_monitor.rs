@@ -1,14 +1,13 @@
 use laravel::container::Inject;
 use laravel::db;
 use laravel::model::{create, update};
-use laravel::notification;
 use laravel::prelude::*;
 use laravel::queue::{Queueable, job};
 use laravel::time::Timestamp;
 
 use crate::http::handlers::monitors;
-use crate::models::{AlertContact, Check, Incident, Monitor, MonitorStatus};
-use crate::notifications::{MonitorDown, MonitorUp};
+use crate::models::{Check, Incident, Monitor, MonitorStatus};
+use crate::notifications::{MonitorDown, MonitorUp, alert_monitor_contacts};
 use crate::services::Checker;
 
 const RECHECK_AFTER_SECONDS: i64 = 30;
@@ -59,7 +58,7 @@ impl CheckMonitor {
                     .await?;
 
                     let down_since = monitor.status_changed_at.unwrap_or(now);
-                    alert(
+                    alert_monitor_contacts(
                         &monitor,
                         MonitorUp {
                             monitor_name: monitor.name.clone(),
@@ -82,7 +81,7 @@ impl CheckMonitor {
                     })
                     .await?;
 
-                    alert(
+                    alert_monitor_contacts(
                         &monitor,
                         MonitorDown {
                             monitor_name: monitor.name.clone(),
@@ -128,24 +127,6 @@ fn next_state(monitor: &Monitor, up: bool) -> (Option<MonitorStatus>, i16) {
     } else {
         (monitor.status, failure_streak)
     }
-}
-
-async fn alert<N>(monitor: &Monitor, alert: N) -> laravel::Result<()>
-where
-    N: notification::Notification<AlertContact>,
-{
-    let contacts = monitor
-        .alert_contacts()
-        .query()
-        .filter(AlertContact::enabled.eq(true))
-        .get()
-        .await?;
-
-    if !contacts.is_empty() {
-        notification::to(contacts.as_slice()).queue(alert).await?;
-    }
-
-    Ok(())
 }
 
 async fn first_failure(monitor_id: u64, failure_streak: i16) -> laravel::Result<Check> {

@@ -4,6 +4,7 @@ use laravel::queue::{Queueable, job};
 use laravel::time::Timestamp;
 
 use crate::models::Monitor;
+use crate::notifications::{ExpiryKind, remind};
 use crate::services::Certificates;
 
 #[derive(Queueable)]
@@ -21,6 +22,7 @@ impl CheckCertificate {
                 ssl_expires_at: None,
                 ssl_error: None,
                 ssl_checked_at: Some(Timestamp::now()),
+                ssl_reminded_days: None,
             })
             .await?;
 
@@ -33,10 +35,16 @@ impl CheckCertificate {
             Err(error) => (None, Some(error)),
         };
 
+        let reminded_days = match expires_at {
+            Some(expires_at) => remind(&monitor, ExpiryKind::Ssl, expires_at, monitor.ssl_reminded_days).await?,
+            None => monitor.ssl_reminded_days,
+        };
+
         update!(monitor {
             ssl_expires_at: expires_at,
             ssl_error: error,
             ssl_checked_at: Some(Timestamp::now()),
+            ssl_reminded_days: reminded_days,
         })
         .await?;
 

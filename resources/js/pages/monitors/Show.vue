@@ -2,6 +2,7 @@
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 
+import ExpiryCard from '../../components/ExpiryCard.vue';
 import LatencyChart from '../../components/LatencyChart.vue';
 import MonitorStatus from '../../components/MonitorStatus.vue';
 import { useNow } from '../../composables/useNow';
@@ -29,6 +30,14 @@ const periodLabels: Record<PeriodUptime['period'], string> = {
     '30d': 'Last 30 days',
     '365d': 'Last 365 days',
 };
+
+const usesHttps = computed(() => props.monitor.url.startsWith('https://'));
+
+const hasDomainName = computed(() => {
+    const host = new URL(props.monitor.url).hostname;
+
+    return !/^[\d.]+$/.test(host) && !host.startsWith('[');
+});
 
 const lastDay = computed(() => props.uptimes.find((uptime) => uptime.period === '24h'));
 const longerPeriods = computed(() => props.uptimes.filter((uptime) => uptime.period !== '24h'));
@@ -201,6 +210,28 @@ function confirmDelete() {
                 </dd>
                 <dd class="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{{ uptimeDetail(uptime) }}</dd>
             </div>
+        </dl>
+    </section>
+
+    <section class="mt-8">
+        <h2 class="text-base font-semibold">Expiry</h2>
+        <dl class="mt-3 grid gap-3 sm:grid-cols-2">
+            <ExpiryCard
+                label="SSL certificate"
+                :enabled="monitor.check_ssl"
+                :expires-at="monitor.ssl_expires_at"
+                :error="monitor.ssl_error"
+                :empty-text="usesHttps ? 'Not checked yet' : 'Not used over HTTP'"
+                :now="now"
+            />
+            <ExpiryCard
+                label="Domain"
+                :enabled="monitor.check_domain"
+                :expires-at="monitor.domain_expires_at"
+                :error="monitor.domain_error"
+                :empty-text="hasDomainName ? 'Not checked yet' : 'No domain name'"
+                :now="now"
+            />
         </dl>
     </section>
 

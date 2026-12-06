@@ -62,6 +62,10 @@ export function formatDateTime(iso: string): string {
     });
 }
 
+export function formatDate(iso: string): string {
+    return new Date(iso).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
 function time(iso: string): string {
     return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
