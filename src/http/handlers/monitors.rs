@@ -34,6 +34,9 @@ pub struct MonitorForm {
     #[serde(default)]
     follow_redirects: bool,
 
+    #[validate(required, min_value(1), max_value(5), label = "down confirmations")]
+    down_confirmations: i16,
+
     #[validate(max_length(255), label = "required keyword")]
     required_keyword: Option<String>,
 

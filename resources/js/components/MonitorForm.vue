@@ -14,6 +14,7 @@ const form = useForm({
     status_code_min: props.monitor?.status_code_min ?? 200,
     status_code_max: props.monitor?.status_code_max ?? 299,
     follow_redirects: props.monitor?.follow_redirects ?? true,
+    down_confirmations: props.monitor?.down_confirmations ?? 2,
     required_keyword: props.monitor?.required_keyword ?? '',
     forbidden_keyword: props.monitor?.forbidden_keyword ?? '',
     min_body_bytes: props.monitor?.min_body_bytes ?? '',
@@ -41,6 +42,8 @@ const intervalOptions = computed(() => {
 
     return [...intervalPresets, { seconds: stored, label: `${stored} seconds` }].sort((a, b) => a.seconds - b.seconds);
 });
+
+const confirmationOptions = [1, 2, 3, 4, 5];
 
 function submit() {
     if (props.monitor) {
@@ -156,6 +159,36 @@ function submit() {
                     "
                 >
                     {{ form.errors.timeout_seconds ?? 'Must not be longer than the check interval.' }}
+                </p>
+            </div>
+
+            <div>
+                <label for="down_confirmations" class="block text-sm font-medium">Confirm down after</label>
+                <select
+                    id="down_confirmations"
+                    v-model.number="form.down_confirmations"
+                    :aria-invalid="form.errors.down_confirmations ? 'true' : undefined"
+                    aria-describedby="down_confirmations-help"
+                    class="field w-48"
+                    :class="{ 'field-invalid': form.errors.down_confirmations }"
+                >
+                    <option v-for="count in confirmationOptions" :key="count" :value="count">
+                        {{ count }} failed check{{ count > 1 ? 's' : '' }}
+                    </option>
+                </select>
+                <p
+                    id="down_confirmations-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.down_confirmations
+                            ? 'text-red-700 dark:text-red-400'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{
+                        form.errors.down_confirmations ??
+                        'Failed checks in a row before the monitor counts as down. Rechecks run 30 seconds apart.'
+                    }}
                 </p>
             </div>
         </fieldset>

@@ -20,6 +20,7 @@ fn valid_form() -> Vec<(&'static str, &'static str)> {
         ("status_code_min", "200"),
         ("status_code_max", "399"),
         ("follow_redirects", "true"),
+        ("down_confirmations", "3"),
     ]
 }
 
@@ -82,6 +83,7 @@ async fn a_monitor_is_created_from_the_form(app: Application) -> laravel::Result
     assert_eq!(monitor.status_code_min, 200);
     assert_eq!(monitor.status_code_max, 399);
     assert!(monitor.follow_redirects);
+    assert_eq!(monitor.down_confirmations, 3);
 
     Ok(())
 }
@@ -131,6 +133,9 @@ async fn invalid_values_are_rejected(app: Application) -> laravel::Result<()> {
         ("status_code_min", "99"),
         ("status_code_max", "600"),
         ("status_code_max", "199"),
+        ("down_confirmations", ""),
+        ("down_confirmations", "0"),
+        ("down_confirmations", "6"),
     ];
 
     for (field, value) in cases {
@@ -442,6 +447,23 @@ async fn a_content_guard_is_cleared_on_edit(app: Application) -> laravel::Result
     let updated = Monitor::find_or_fail(monitor.id).await?;
     assert_eq!(updated.required_keyword, None);
     assert_eq!(updated.min_body_bytes, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn down_confirmations_are_saved_from_the_form(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let monitor = create_monitor().await?;
+    assert_eq!(monitor.down_confirmations, 2);
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .form(form_with("down_confirmations", "5"))
+        .await
+        .assert_redirect_to("/monitors");
+
+    assert_eq!(Monitor::find_or_fail(monitor.id).await?.down_confirmations, 5);
 
     Ok(())
 }
