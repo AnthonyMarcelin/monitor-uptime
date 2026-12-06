@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 import type { Monitor } from '../types/monitor';
 
@@ -13,6 +14,29 @@ const form = useForm({
     status_code_min: props.monitor?.status_code_min ?? 200,
     status_code_max: props.monitor?.status_code_max ?? 299,
     follow_redirects: props.monitor?.follow_redirects ?? true,
+});
+
+const intervalPresets = [
+    { seconds: 30, label: '30 seconds' },
+    { seconds: 60, label: '1 minute' },
+    { seconds: 300, label: '5 minutes' },
+    { seconds: 600, label: '10 minutes' },
+    { seconds: 900, label: '15 minutes' },
+    { seconds: 1800, label: '30 minutes' },
+    { seconds: 3600, label: '1 hour' },
+    { seconds: 21600, label: '6 hours' },
+    { seconds: 43200, label: '12 hours' },
+    { seconds: 86400, label: '24 hours' },
+];
+
+const intervalOptions = computed(() => {
+    const stored = props.monitor?.interval_seconds;
+
+    if (stored === undefined || intervalPresets.some((preset) => preset.seconds === stored)) {
+        return intervalPresets;
+    }
+
+    return [...intervalPresets, { seconds: stored, label: `${stored} seconds` }].sort((a, b) => a.seconds - b.seconds);
 });
 
 function submit() {
@@ -67,6 +91,130 @@ function submit() {
                 />
                 <p v-if="form.errors.url" id="url-error" class="mt-2 text-sm text-red-700 dark:text-red-400">
                     {{ form.errors.url }}
+                </p>
+            </div>
+        </fieldset>
+
+        <fieldset class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
+            <legend class="sr-only">Check</legend>
+            <h2 class="text-sm font-semibold" aria-hidden="true">Check</h2>
+
+            <div>
+                <label for="interval_seconds" class="block text-sm font-medium">Check every</label>
+                <select
+                    id="interval_seconds"
+                    v-model.number="form.interval_seconds"
+                    :aria-invalid="form.errors.interval_seconds ? 'true' : undefined"
+                    aria-describedby="interval_seconds-error"
+                    class="field"
+                    :class="{ 'field-invalid': form.errors.interval_seconds }"
+                >
+                    <option v-for="option in intervalOptions" :key="option.seconds" :value="option.seconds">
+                        {{ option.label }}
+                    </option>
+                </select>
+                <p
+                    v-if="form.errors.interval_seconds"
+                    id="interval_seconds-error"
+                    class="mt-2 text-sm text-red-700 dark:text-red-400"
+                >
+                    {{ form.errors.interval_seconds }}
+                </p>
+            </div>
+
+            <div>
+                <label for="timeout_seconds" class="block text-sm font-medium">Timeout</label>
+                <div class="relative mt-2 w-40">
+                    <input
+                        id="timeout_seconds"
+                        v-model.number="form.timeout_seconds"
+                        type="number"
+                        min="1"
+                        max="60"
+                        :aria-invalid="form.errors.timeout_seconds ? 'true' : undefined"
+                        aria-describedby="timeout_seconds-help"
+                        class="field mt-0 pr-18 tabular-nums"
+                        :class="{ 'field-invalid': form.errors.timeout_seconds }"
+                    />
+                    <span
+                        class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-zinc-500"
+                        aria-hidden="true"
+                    >
+                        seconds
+                    </span>
+                </div>
+                <p
+                    id="timeout_seconds-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.timeout_seconds
+                            ? 'text-red-700 dark:text-red-400'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{ form.errors.timeout_seconds ?? 'Must not be longer than the check interval.' }}
+                </p>
+            </div>
+        </fieldset>
+
+        <fieldset class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
+            <legend class="sr-only">Response</legend>
+            <h2 class="text-sm font-semibold" aria-hidden="true">Response</h2>
+
+            <div>
+                <span id="status_codes-label" class="block text-sm font-medium">Accepted status codes</span>
+                <div class="mt-2 flex items-center gap-3" role="group" aria-labelledby="status_codes-label">
+                    <input
+                        id="status_code_min"
+                        v-model.number="form.status_code_min"
+                        type="number"
+                        min="100"
+                        max="599"
+                        aria-label="Minimum status code"
+                        :aria-invalid="form.errors.status_code_min ? 'true' : undefined"
+                        aria-describedby="status_codes-help"
+                        class="field mt-0 w-24 font-mono"
+                        :class="{ 'field-invalid': form.errors.status_code_min }"
+                    />
+                    <span class="text-sm text-zinc-600 dark:text-zinc-400">to</span>
+                    <input
+                        id="status_code_max"
+                        v-model.number="form.status_code_max"
+                        type="number"
+                        min="100"
+                        max="599"
+                        aria-label="Maximum status code"
+                        :aria-invalid="form.errors.status_code_max ? 'true' : undefined"
+                        aria-describedby="status_codes-help"
+                        class="field mt-0 w-24 font-mono"
+                        :class="{ 'field-invalid': form.errors.status_code_max }"
+                    />
+                </div>
+                <div id="status_codes-help" class="mt-2 space-y-1 text-sm">
+                    <template v-if="form.errors.status_code_min || form.errors.status_code_max">
+                        <p v-if="form.errors.status_code_min" class="text-red-700 dark:text-red-400">
+                            {{ form.errors.status_code_min }}
+                        </p>
+                        <p v-if="form.errors.status_code_max" class="text-red-700 dark:text-red-400">
+                            {{ form.errors.status_code_max }}
+                        </p>
+                    </template>
+                    <p v-else class="text-zinc-600 dark:text-zinc-400">A response outside this range counts as down.</p>
+                </div>
+            </div>
+
+            <div>
+                <label class="flex w-fit cursor-pointer items-center gap-2.5 text-sm font-medium">
+                    <input
+                        v-model="form.follow_redirects"
+                        type="checkbox"
+                        aria-describedby="follow_redirects-help"
+                        class="size-4 rounded border-zinc-300 accent-emerald-600 dark:accent-emerald-500"
+                    />
+                    Follow redirects
+                </label>
+                <p id="follow_redirects-help" class="mt-1.5 ml-6.5 text-sm text-zinc-600 dark:text-zinc-400">
+                    When off, a 3xx response is checked against the range above.
                 </p>
             </div>
         </fieldset>

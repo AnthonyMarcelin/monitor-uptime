@@ -10,19 +10,25 @@ pub struct MonitorForm {
     #[validate(required, max_length(255))]
     name: String,
 
-    #[validate(required, url, max_length(2048))]
+    #[validate(required, url, max_length(2048), label = "URL")]
     url: String,
 
-    #[validate(required, min_value(30), max_value(86400))]
+    #[validate(required, min_value(30), max_value(86400), label = "check interval")]
     interval_seconds: i32,
 
-    #[validate(required, min_value(1), max_value(60), lte(interval_seconds))]
+    #[validate(required, min_value(1), max_value(60), lte(interval_seconds), label = "timeout")]
     timeout_seconds: i32,
 
-    #[validate(required, min_value(100), max_value(599))]
+    #[validate(required, min_value(100), max_value(599), label = "minimum status code")]
     status_code_min: i16,
 
-    #[validate(required, min_value(100), max_value(599), gte(status_code_min))]
+    #[validate(
+        required,
+        min_value(100),
+        max_value(599),
+        gte(status_code_min),
+        label = "maximum status code"
+    )]
     status_code_max: i16,
 
     #[serde(default)]
