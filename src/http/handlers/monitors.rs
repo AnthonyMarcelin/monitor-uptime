@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::models::Monitor;
-use crate::monitor_rows::monitor_rows;
+use crate::monitor_rows::{ListFilters, Window, monitor_rows};
 
 #[laravel::input(fills = Monitor)]
 #[validate(authenticated)]
@@ -50,10 +50,12 @@ pub struct MonitorForm {
 }
 
 #[laravel::auth::page(home)]
-pub async fn index() -> laravel::Result<Page> {
-    let monitors = monitor_rows(Timestamp::now()).await?;
+pub async fn index(Query(filters): Query<ListFilters>) -> laravel::Result<Page> {
+    let now = Timestamp::now();
+    let window = Window::new(filters.period, filters.from, filters.to, now)?;
+    let monitors = monitor_rows(&window, now).await?;
 
-    Ok(inertia::render("monitors/Index", props! { monitors }))
+    Ok(inertia::render("monitors/Index", props! { monitors, filters }))
 }
 
 pub async fn create() -> Page {

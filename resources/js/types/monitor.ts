@@ -22,11 +22,20 @@ export type BarStatus = 'up' | 'down' | 'no_data';
 
 export type Bar = {
     starts_at: string;
+    ends_at: string;
     status: BarStatus;
     latency_ms: number | null;
 };
 
 export type MonitorRow = Monitor & {
-    uptime_24h: number | null;
+    uptime: number | null;
     bars: Bar[];
+};
+
+export type Period = '24h' | '7d' | '30d' | 'custom';
+
+export type ListFilters = {
+    period: Period;
+    from: string | null;
+    to: string | null;
 };

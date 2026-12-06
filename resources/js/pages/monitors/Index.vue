@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import AppLogo from '../../components/AppLogo.vue';
 import StatusBar from '../../components/StatusBar.vue';
 import AppLayout from '../../layouts/AppLayout.vue';
-import type { MonitorRow } from '../../types/monitor';
+import type { ListFilters, MonitorRow, Period } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
 
-const props = defineProps<{ monitors: MonitorRow[] }>();
+const props = defineProps<{ monitors: MonitorRow[]; filters: ListFilters }>();
 
 usePoll(30_000, { only: ['monitors'] });
 
@@ -120,7 +120,7 @@ const visibleMonitors = computed(() => {
         }
 
         if (sort.value === 'uptime') {
-            const byUptime = (a.uptime_24h ?? Infinity) - (b.uptime_24h ?? Infinity);
+            const byUptime = (a.uptime ?? Infinity) - (b.uptime ?? Infinity);
 
             if (byUptime !== 0 && !Number.isNaN(byUptime)) {
                 return byUptime;
@@ -129,6 +129,63 @@ const visibleMonitors = computed(() => {
 
         return a.name.localeCompare(b.name);
     });
+});
+
+const period = ref<Period>(props.filters.period);
+const from = ref(props.filters.from ?? '');
+const to = ref(props.filters.to ?? '');
+const today = new Date().toISOString().slice(0, 10);
+
+watch(
+    () => props.filters,
+    (filters) => {
+        period.value = filters.period;
+        from.value = filters.from ?? '';
+        to.value = filters.to ?? '';
+    },
+);
+
+const canApplyRange = computed(() => from.value !== '' && to.value !== '' && from.value <= to.value);
+
+function visit(data: Record<string, string>) {
+    router.get('/monitors', data, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+        only: ['monitors', 'filters'],
+    });
+}
+
+function changePeriod() {
+    if (period.value === 'custom') {
+        return;
+    }
+
+    visit(period.value === '24h' ? {} : { period: period.value });
+}
+
+function applyRange() {
+    visit({ period: 'custom', from: from.value, to: to.value });
+}
+
+function formatDay(iso: string): string {
+    return new Date(`${iso}T00:00:00Z`).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+const periodLabel = computed(() => {
+    const { period, from, to } = props.filters;
+
+    if (period === 'custom' && from !== null && to !== null) {
+        return from === to ? formatDay(from) : `${formatDay(from)} – ${formatDay(to)}`;
+    }
+
+    const labels: Record<Exclude<Period, 'custom'>, string> = {
+        '24h': 'Last 24 h',
+        '7d': 'Last 7 days',
+        '30d': 'Last 30 days',
+    };
+
+    return labels[period === 'custom' ? '24h' : period];
 });
 
 function clearFilters() {
@@ -234,8 +291,28 @@ function confirmDelete(id: number) {
                 <option value="name">Name</option>
                 <option value="uptime">Lowest uptime</option>
             </select>
+
+            <label for="period" class="sr-only">Period</label>
+            <select id="period" v-model="period" class="field mt-0 h-9 sm:w-40" @change="changePeriod">
+                <option value="24h">Last 24 hours</option>
+                <option value="7d">Last 7 days</option>
+                <option value="30d">Last 30 days</option>
+                <option value="custom">Custom range</option>
+            </select>
         </div>
     </div>
+
+    <form
+        v-if="monitors.length > 0 && period === 'custom'"
+        class="mt-3 flex flex-wrap items-center justify-end gap-2 text-sm text-zinc-600 dark:text-zinc-400"
+        @submit.prevent="applyRange"
+    >
+        <label for="from">From</label>
+        <input id="from" v-model="from" type="date" :max="to || today" class="field mt-0 h-9 w-auto" />
+        <label for="to">to</label>
+        <input id="to" v-model="to" type="date" :min="from" :max="today" class="field mt-0 h-9 w-auto" />
+        <button type="submit" class="btn btn-secondary" :disabled="!canApplyRange">Apply</button>
+    </form>
 
     <div class="mt-4 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div v-if="monitors.length === 0" class="flex flex-col items-center px-6 py-16 text-center">
@@ -260,7 +337,7 @@ function confirmDelete(id: number) {
                         <span class="sr-only sm:not-sr-only">Status</span>
                     </th>
                     <th scope="col" class="px-4 py-2.5">Monitor</th>
-                    <th scope="col" class="hidden w-56 px-4 py-2.5 md:table-cell">Last 24 h</th>
+                    <th scope="col" class="hidden w-56 px-4 py-2.5 md:table-cell">{{ periodLabel }}</th>
                     <th scope="col" class="hidden w-32 px-4 py-2.5 lg:table-cell">Interval</th>
                     <th scope="col" class="w-36 px-4 py-2.5 sm:w-48">
                         <span class="sr-only">Actions</span>
@@ -296,7 +373,7 @@ function confirmDelete(id: number) {
                         </div>
                     </td>
                     <td class="hidden px-4 py-3 md:table-cell">
-                        <StatusBar :bars="monitor.bars" :uptime="monitor.uptime_24h" />
+                        <StatusBar :bars="monitor.bars" :uptime="monitor.uptime" :label="periodLabel" />
                     </td>
                     <td class="hidden px-4 py-3 text-zinc-600 lg:table-cell dark:text-zinc-400">
                         {{ formatInterval(monitor.interval_seconds) }}

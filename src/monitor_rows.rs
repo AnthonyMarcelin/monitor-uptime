@@ -3,13 +3,93 @@ use std::collections::HashMap;
 use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use serde::Serialize;
+use laravel::time::civil::Date;
+use laravel::time::tz::TimeZone;
+use serde::{Deserialize, Serialize};
 
-use crate::models::{Check, Incident, Monitor};
+use crate::models::{Incident, Monitor};
 use crate::uptime::uptime_between;
 
 const HOUR: i64 = 3600;
-const BAR_COUNT: i64 = 24;
+const DAY: i64 = 24 * HOUR;
+const MAX_BARS: i64 = 31;
+const BAR_SIZES: [i64; 6] = [HOUR, 6 * HOUR, DAY, 7 * DAY, 30 * DAY, 365 * DAY];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Enum)]
+pub enum Period {
+    #[default]
+    #[serde(rename = "24h")]
+    Day,
+    #[serde(rename = "7d")]
+    Week,
+    #[serde(rename = "30d")]
+    Month,
+    #[serde(rename = "custom")]
+    Custom,
+}
+
+#[laravel::query]
+#[derive(Serialize)]
+pub struct ListFilters {
+    #[default]
+    pub period: Period,
+    pub from: Option<Date>,
+    pub to: Option<Date>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Window {
+    pub from: Timestamp,
+    pub to: Timestamp,
+    pub bars_start: Timestamp,
+    pub bar_seconds: i64,
+    pub bar_count: i64,
+}
+
+impl Window {
+    pub fn new(period: Period, from: Option<Date>, to: Option<Date>, now: Timestamp) -> laravel::Result<Self> {
+        let seconds = match (period, from, to) {
+            (Period::Custom, Some(from), Some(to)) if from <= to => return Self::between(from, to, now),
+            (Period::Week, _, _) => 7 * DAY,
+            (Period::Month, _, _) => 30 * DAY,
+            _ => DAY,
+        };
+
+        Self::last(seconds, now)
+    }
+
+    fn last(seconds: i64, now: Timestamp) -> laravel::Result<Self> {
+        let bar_seconds = bar_seconds_for(seconds);
+        let bar_count = seconds / bar_seconds;
+
+        Ok(Self {
+            from: now - seconds.seconds(),
+            to: now,
+            bars_start: start_of(now, bar_seconds)? - ((bar_count - 1) * bar_seconds).seconds(),
+            bar_seconds,
+            bar_count,
+        })
+    }
+
+    fn between(from: Date, to: Date, now: Timestamp) -> laravel::Result<Self> {
+        let from = from.to_zoned_datetime(TimeZone::UTC)?.timestamp();
+        let to = to.tomorrow()?.to_zoned_datetime(TimeZone::UTC)?.timestamp();
+        let seconds = to.as_second() - from.as_second();
+        let bar_seconds = bar_seconds_for(seconds);
+
+        Ok(Self {
+            from,
+            to: to.min(now),
+            bars_start: from,
+            bar_seconds,
+            bar_count: (seconds + bar_seconds - 1) / bar_seconds,
+        })
+    }
+
+    pub fn bars_end(&self) -> Timestamp {
+        self.bars_start + (self.bar_count * self.bar_seconds).seconds()
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,6 +102,7 @@ pub enum BarStatus {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Bar {
     pub starts_at: Timestamp,
+    pub ends_at: Timestamp,
     pub status: BarStatus,
     pub latency_ms: Option<i32>,
 }
@@ -30,8 +111,16 @@ pub struct Bar {
 pub struct MonitorRow {
     #[serde(flatten)]
     pub monitor: Monitor,
-    pub uptime_24h: Option<f64>,
+    pub uptime: Option<f64>,
     pub bars: Vec<Bar>,
+}
+
+#[derive(Debug, Clone, PartialEq, db::FromRow)]
+pub struct Bucket {
+    pub monitor_id: u64,
+    pub bucket: i64,
+    pub checks: i64,
+    pub latency_ms: Option<f64>,
 }
 
 #[derive(db::FromRow)]
@@ -40,21 +129,39 @@ struct FirstCheck {
     first_checked_at: Timestamp,
 }
 
-pub async fn monitor_rows(now: Timestamp) -> laravel::Result<Vec<MonitorRow>> {
-    let day_ago = now - (BAR_COUNT * HOUR).seconds();
-    let bars_start = start_of_hour(now)? - ((BAR_COUNT - 1) * HOUR).seconds();
-    let window_start = day_ago.min(bars_start);
+pub async fn monitor_rows(window: &Window, now: Timestamp) -> laravel::Result<Vec<MonitorRow>> {
+    let data_start = window.from.min(window.bars_start);
 
     let monitors = Monitor::query().order_by(Monitor::name).get().await?;
 
-    let mut checks_by_monitor: HashMap<u64, Vec<Check>> = HashMap::new();
-    for check in Check::query().filter(Check::checked_at.ge(window_start)).get().await? {
-        checks_by_monitor.entry(check.monitor_id).or_default().push(check);
+    let start = window.bars_start.as_second();
+    let size = window.bar_seconds;
+    let checks_in_window = db::table("checks")
+        .select((
+            "monitor_id",
+            "latency_ms",
+            db::raw!("floor((extract(epoch from checked_at) - {start}) / {size})::bigint").alias("bucket"),
+        ))
+        .filter(col("checked_at").ge(window.bars_start) & col("checked_at").lt(window.bars_end()));
+    let buckets: Vec<Bucket> = db::table(db::sub(checks_in_window, "checks_in_window"))
+        .select((
+            "monitor_id",
+            "bucket",
+            col("*").count().alias("checks"),
+            db::raw!("avg(latency_ms)::float8").alias("latency_ms"),
+        ))
+        .group_by(["monitor_id", "bucket"])
+        .get()
+        .await?;
+
+    let mut buckets_by_monitor: HashMap<u64, Vec<Bucket>> = HashMap::new();
+    for bucket in buckets {
+        buckets_by_monitor.entry(bucket.monitor_id).or_default().push(bucket);
     }
 
     let mut incidents_by_monitor: HashMap<u64, Vec<Incident>> = HashMap::new();
     for incident in Incident::query()
-        .filter(Incident::resolved_at.is_null() | Incident::resolved_at.gt(window_start))
+        .filter(Incident::resolved_at.is_null() | Incident::resolved_at.gt(data_start))
         .get()
         .await?
     {
@@ -77,64 +184,57 @@ pub async fn monitor_rows(now: Timestamp) -> laravel::Result<Vec<MonitorRow>> {
     Ok(monitors
         .into_iter()
         .map(|monitor| {
-            let checks = checks_by_monitor.remove(&monitor.id).unwrap_or_default();
+            let buckets = buckets_by_monitor.remove(&monitor.id).unwrap_or_default();
             let incidents = incidents_by_monitor.remove(&monitor.id).unwrap_or_default();
             let first_check_at = first_check_by_monitor.get(&monitor.id).copied();
 
             MonitorRow {
-                uptime_24h: uptime_between(&incidents, first_check_at, day_ago, now, now).percent,
-                bars: bars(bars_start, &checks, &incidents, now),
+                uptime: uptime_between(&incidents, first_check_at, window.from, window.to, now).percent,
+                bars: bars(window, &buckets, &incidents, now),
                 monitor,
             }
         })
         .collect())
 }
 
-pub fn bars(start: Timestamp, checks: &[Check], incidents: &[Incident], now: Timestamp) -> Vec<Bar> {
-    (0..BAR_COUNT)
+pub fn bars(window: &Window, buckets: &[Bucket], incidents: &[Incident], now: Timestamp) -> Vec<Bar> {
+    (0..window.bar_count)
         .map(|index| {
-            let starts_at = start + (index * HOUR).seconds();
-            let ends_at = starts_at + HOUR.seconds();
-
-            let in_bar: Vec<&Check> = checks
-                .iter()
-                .filter(|check| check.checked_at >= starts_at && check.checked_at < ends_at)
-                .collect();
+            let starts_at = window.bars_start + (index * window.bar_seconds).seconds();
+            let ends_at = starts_at + window.bar_seconds.seconds();
+            let bucket = buckets.iter().find(|bucket| bucket.bucket == index);
 
             let down = incidents
                 .iter()
                 .any(|incident| incident.started_at < ends_at && incident.resolved_at.unwrap_or(now) > starts_at);
 
-            let status = if down {
-                BarStatus::Down
-            } else if in_bar.is_empty() {
-                BarStatus::NoData
-            } else {
-                BarStatus::Up
-            };
-
-            let latencies: Vec<i64> = in_bar
-                .iter()
-                .filter_map(|check| check.latency_ms)
-                .map(i64::from)
-                .collect();
-            let latency_ms = if latencies.is_empty() {
-                None
-            } else {
-                i32::try_from(latencies.iter().sum::<i64>() / latencies.len() as i64).ok()
+            let status = match bucket {
+                _ if down => BarStatus::Down,
+                Some(bucket) if bucket.checks > 0 => BarStatus::Up,
+                _ => BarStatus::NoData,
             };
 
             Bar {
                 starts_at,
+                ends_at,
                 status,
-                latency_ms,
+                latency_ms: bucket
+                    .and_then(|bucket| bucket.latency_ms)
+                    .map(|latency| latency.round() as i32),
             }
         })
         .collect()
 }
 
-fn start_of_hour(timestamp: Timestamp) -> laravel::Result<Timestamp> {
+fn bar_seconds_for(seconds: i64) -> i64 {
+    BAR_SIZES
+        .into_iter()
+        .find(|size| (seconds + size - 1) / size <= MAX_BARS)
+        .unwrap_or(365 * DAY)
+}
+
+fn start_of(timestamp: Timestamp, seconds: i64) -> laravel::Result<Timestamp> {
     let second = timestamp.as_second();
 
-    Ok(Timestamp::from_second(second - second.rem_euclid(HOUR))?)
+    Ok(Timestamp::from_second(second - second.rem_euclid(seconds))?)
 }

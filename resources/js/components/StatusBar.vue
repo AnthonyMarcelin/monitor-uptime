@@ -3,7 +3,7 @@ import { computed } from 'vue';
 
 import type { Bar, BarStatus } from '../types/monitor';
 
-const props = defineProps<{ bars: Bar[]; uptime: number | null }>();
+const props = defineProps<{ bars: Bar[]; uptime: number | null; label: string }>();
 
 const colors: Record<BarStatus, string> = {
     up: 'bg-emerald-500',
@@ -25,13 +25,37 @@ const uptimeLabel = computed(() => {
     return `${Math.floor(props.uptime * 100) / 100}%`;
 });
 
-function hour(iso: string): string {
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+function time(iso: string): string {
     return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function day(iso: string): string {
+    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function range(bar: Bar): string {
+    const duration = new Date(bar.ends_at).getTime() - new Date(bar.starts_at).getTime();
+
+    if (duration < 6 * HOUR) {
+        return `${time(bar.starts_at)} – ${time(bar.ends_at)}`;
+    }
+
+    if (duration < DAY) {
+        const date = new Date(bar.starts_at).toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+        return `${date}, ${time(bar.starts_at)} – ${time(bar.ends_at)}`;
+    }
+
+    const lastDay = new Date(new Date(bar.ends_at).getTime() - DAY).toISOString();
+
+    return duration === DAY ? day(bar.starts_at) : `${day(bar.starts_at)} – ${day(lastDay)}`;
+}
+
 function tooltip(bar: Bar): string {
-    const end = new Date(new Date(bar.starts_at).getTime() + 3_600_000).toISOString();
-    const parts = [`${hour(bar.starts_at)} – ${hour(end)}`, labels[bar.status]];
+    const parts = [range(bar), labels[bar.status]];
 
     if (bar.latency_ms !== null) {
         parts.push(`${bar.latency_ms} ms`);
@@ -43,7 +67,7 @@ function tooltip(bar: Bar): string {
 
 <template>
     <div>
-        <span class="sr-only">Last 24 hours: {{ uptimeLabel }} up</span>
+        <span class="sr-only">{{ label }}: {{ uptimeLabel }} up</span>
         <div class="flex h-6 gap-px" aria-hidden="true">
             <span
                 v-for="bar in bars"
