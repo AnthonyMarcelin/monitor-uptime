@@ -10,6 +10,7 @@ pub mod models;
 pub mod monitor_detail;
 pub mod monitor_rows;
 pub mod notifications;
+pub mod public_status;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;

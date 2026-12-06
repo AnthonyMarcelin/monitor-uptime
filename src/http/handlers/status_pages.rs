@@ -1,10 +1,12 @@
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use laravel::validation::{Rule, Rules, ValidatesRequest};
 use serde::Serialize;
 
 use crate::models::{Monitor, StatusPage};
+use crate::public_status::{overall, public_incidents, public_monitors};
 
 #[laravel::input(fills = StatusPage)]
 pub struct StatusPageForm {
@@ -108,4 +110,28 @@ pub async fn destroy(status_page: StatusPage) -> laravel::Result<Redirect> {
     status_page.delete().await?;
 
     Ok(redirect!(index))
+}
+
+pub async fn public(status_page: StatusPage) -> laravel::Result<Page> {
+    if !status_page.published {
+        laravel::abort!(404);
+    }
+
+    let now = Timestamp::now();
+    let monitors = public_monitors(&status_page, now).await?;
+    let incidents = public_incidents(&status_page, now).await?;
+    let statuses: Vec<_> = monitors.iter().map(|monitor| monitor.status).collect();
+
+    Ok(inertia::render(
+        "status-pages/Public",
+        props! {
+            page => props! {
+                name => status_page.name,
+                description => status_page.description,
+            },
+            overall => overall(&statuses),
+            monitors,
+            incidents,
+        },
+    ))
 }

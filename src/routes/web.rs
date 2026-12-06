@@ -14,6 +14,8 @@ pub fn routes(route: &mut Router) {
         route.post("/login", auth::login);
     });
 
+    route.get("/status/{status_page:slug}", status_pages::public);
+
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
         resource!(monitors);

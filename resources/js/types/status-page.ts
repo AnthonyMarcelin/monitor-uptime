@@ -1,3 +1,5 @@
+import type { Bar } from './monitor';
+
 export type StatusPage = {
     id: number;
     name: string;
@@ -8,4 +10,22 @@ export type StatusPage = {
 
 export type StatusPageRow = StatusPage & {
     monitors_count: number;
+};
+
+export type PublicStatus = 'up' | 'down' | 'paused' | 'pending';
+
+export type Overall = 'operational' | 'partial_outage' | 'major_outage';
+
+export type PublicMonitor = {
+    name: string;
+    status: PublicStatus;
+    uptime: number | null;
+    bars: Bar[];
+};
+
+export type PublicIncident = {
+    id: number;
+    monitor: string;
+    started_at: string;
+    resolved_at: string | null;
 };

@@ -69,6 +69,10 @@ impl Window {
         Self::last(seconds, now, bar_seconds_for(seconds, &sizes, MAX_CHART_POINTS))
     }
 
+    pub fn daily(days: i64, now: Timestamp) -> laravel::Result<Self> {
+        Self::last(days * DAY, now, DAY)
+    }
+
     fn last(seconds: i64, now: Timestamp, bar_seconds: i64) -> laravel::Result<Self> {
         let bar_count = ((seconds + bar_seconds - 1) / bar_seconds).max(1);
 
@@ -149,9 +153,13 @@ struct FirstCheck {
 }
 
 pub async fn monitor_rows(window: &Window, now: Timestamp) -> laravel::Result<Vec<MonitorRow>> {
-    let data_start = window.from.min(window.bars_start);
-
     let monitors = Monitor::query().order_by(Monitor::name).get().await?;
+
+    rows_for(monitors, window, now).await
+}
+
+pub async fn rows_for(monitors: Vec<Monitor>, window: &Window, now: Timestamp) -> laravel::Result<Vec<MonitorRow>> {
+    let data_start = window.from.min(window.bars_start);
 
     let buckets = buckets(window, None).await?;
 

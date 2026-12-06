@@ -129,6 +129,14 @@ function confirmDelete(id: number) {
                         </div>
 
                         <div v-else class="flex justify-end gap-4">
+                            <a
+                                v-if="page.published"
+                                :href="`/status/${page.slug}`"
+                                target="_blank"
+                                rel="noopener"
+                                class="link"
+                                >View<span class="sr-only"> {{ page.name }} (opens in a new tab)</span></a
+                            >
                             <Link :href="`/status-pages/${page.id}/edit`" class="link">Edit</Link>
                             <button
                                 :id="`delete-${page.id}`"

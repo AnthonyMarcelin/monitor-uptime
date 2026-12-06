@@ -1,6 +1,8 @@
-use app::models::{Monitor, StatusPage, User};
+use app::models::{Check, Incident, Monitor, MonitorStatus, StatusPage, User};
+use app::public_status::{Overall, PublicStatus, overall};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 
 async fn create_account() -> laravel::Result<User> {
     create!(User {
@@ -210,4 +212,170 @@ async fn deleting_a_monitor_removes_it_from_the_pages(_app: Application) -> lara
     assert_eq!(page_monitor_ids(page.id).await?, vec![blog.id]);
 
     Ok(())
+}
+
+async fn create_watched(name: &str, status: Option<MonitorStatus>) -> laravel::Result<Monitor> {
+    create!(Monitor {
+        name: name,
+        url: "https://secret-backend.internal/health",
+        status: status,
+        ssl_error: Some("Secret certificate failure"),
+    })
+    .await
+}
+
+async fn published_page(monitors: &[&Monitor]) -> laravel::Result<StatusPage> {
+    let page = create!(StatusPage {
+        name: "Client Dupont",
+        slug: "client-dupont",
+        description: Some("Services we run for Dupont"),
+        published: true,
+    })
+    .await?;
+    let ids: Vec<u64> = monitors.iter().map(|monitor| monitor.id).collect();
+    page.monitors().sync(&ids).await?;
+
+    Ok(page)
+}
+
+#[laravel::test]
+async fn guests_see_a_published_page(app: Application) -> laravel::Result<()> {
+    let shop = create_watched("Shop", Some(MonitorStatus::Up)).await?;
+    published_page(&[&shop]).await?;
+
+    app.get("/status/client-dupont")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("status-pages/Public")
+        .equals("page.name", "Client Dupont")
+        .equals("page.description", "Services we run for Dupont")
+        .equals("overall", "operational")
+        .has_count("monitors", 1)
+        .equals("monitors.0.name", "Shop")
+        .equals("monitors.0.status", "up")
+        .has_count("monitors.0.bars", 90);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn hidden_and_unknown_pages_are_not_found(app: Application) -> laravel::Result<()> {
+    create!(StatusPage {
+        name: "Hidden",
+        slug: "hidden",
+        published: false,
+    })
+    .await?;
+
+    app.get("/status/hidden").await.assert_not_found();
+    app.get("/status/nobody").await.assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_selected_monitors_are_shown(app: Application) -> laravel::Result<()> {
+    let shop = create_watched("Shop", Some(MonitorStatus::Up)).await?;
+    let api = create_watched("API", Some(MonitorStatus::Up)).await?;
+    create_watched("Internal admin", Some(MonitorStatus::Down)).await?;
+    published_page(&[&shop, &api]).await?;
+
+    app.get("/status/client-dupont")
+        .await
+        .assert_inertia()
+        .has_count("monitors", 2)
+        .equals("monitors.0.name", "API")
+        .equals("monitors.1.name", "Shop")
+        .equals("overall", "operational");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn private_monitor_details_never_reach_the_page(app: Application) -> laravel::Result<()> {
+    let shop = create_watched("Shop", Some(MonitorStatus::Down)).await?;
+    published_page(&[&shop]).await?;
+    create!(Incident {
+        monitor_id: shop.id,
+        started_at: Timestamp::now() - 2.hours(),
+        cause: Some("Secret stack trace"),
+    })
+    .await?;
+
+    app.get("/status/client-dupont")
+        .await
+        .assert_dont_see("secret-backend.internal")
+        .assert_dont_see("Secret certificate failure")
+        .assert_dont_see("Secret stack trace")
+        .assert_inertia()
+        .missing("monitors.0.url")
+        .missing("monitors.0.id")
+        .missing("incidents.0.cause");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn recent_incidents_are_listed_with_their_monitor(app: Application) -> laravel::Result<()> {
+    let shop = create_watched("Shop", Some(MonitorStatus::Up)).await?;
+    let other = create_watched("Internal admin", Some(MonitorStatus::Up)).await?;
+    published_page(&[&shop]).await?;
+    let now = Timestamp::now();
+    create!(Check {
+        monitor_id: shop.id,
+        checked_at: now - (40 * 24).hours(),
+        up: true,
+    })
+    .await?;
+
+    for (monitor, started_at) in [
+        (&shop, now - 3.hours()),
+        (&shop, now - (45 * 24).hours()),
+        (&other, now - 1.hours()),
+    ] {
+        create!(Incident {
+            monitor_id: monitor.id,
+            started_at: started_at,
+            resolved_at: Some(started_at + 30.minutes()),
+            cause: Some("Status 503"),
+        })
+        .await?;
+    }
+
+    app.get("/status/client-dupont")
+        .await
+        .assert_inertia()
+        .has_count("incidents", 1)
+        .equals("incidents.0.monitor", "Shop")
+        .has("incidents.0.started_at")
+        .has("incidents.0.resolved_at")
+        .equals("monitors.0.bars.89.status", "down");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_banner_reflects_the_monitor_statuses(app: Application) -> laravel::Result<()> {
+    let shop = create_watched("Shop", Some(MonitorStatus::Up)).await?;
+    let api = create_watched("API", Some(MonitorStatus::Down)).await?;
+    published_page(&[&shop, &api]).await?;
+
+    app.get("/status/client-dupont")
+        .await
+        .assert_inertia()
+        .equals("overall", "partial_outage");
+
+    Ok(())
+}
+
+#[test]
+fn overall_ignores_paused_and_pending_monitors() {
+    use PublicStatus::*;
+
+    assert_eq!(overall(&[]), Overall::Operational);
+    assert_eq!(overall(&[Up, Paused, Pending]), Overall::Operational);
+    assert_eq!(overall(&[Up, Down]), Overall::PartialOutage);
+    assert_eq!(overall(&[Down, Paused, Pending]), Overall::MajorOutage);
+    assert_eq!(overall(&[Down, Down]), Overall::MajorOutage);
 }
