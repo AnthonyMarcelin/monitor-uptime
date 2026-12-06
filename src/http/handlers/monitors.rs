@@ -52,6 +52,9 @@ pub struct MonitorForm {
     #[serde(default)]
     check_ssl: bool,
 
+    #[serde(default)]
+    check_domain: bool,
+
     #[fill(skip)]
     #[serde(default)]
     #[validate(each(exists(AlertContact::id)), label = "alert contacts")]
@@ -138,6 +141,7 @@ pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
 
 pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
     let ssl_target_changed = monitor.url != form.url || monitor.check_ssl != form.check_ssl;
+    let domain_target_changed = monitor.url != form.url || monitor.check_domain != form.check_domain;
     update!(monitor { ..&form }).await?;
 
     if ssl_target_changed {
@@ -145,6 +149,15 @@ pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> la
             ssl_expires_at: None,
             ssl_error: None,
             ssl_checked_at: None,
+        })
+        .await?;
+    }
+
+    if domain_target_changed {
+        update!(monitor {
+            domain_expires_at: None,
+            domain_error: None,
+            domain_checked_at: None,
         })
         .await?;
     }

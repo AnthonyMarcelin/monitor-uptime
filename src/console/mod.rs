@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 use laravel::time::Timestamp;
 
-use crate::jobs::{CheckCertificate, CheckMonitor};
+use crate::jobs::{CheckCertificate, CheckDomain, CheckMonitor};
 use crate::models::Monitor;
 
 #[schedule::tasks]
@@ -19,12 +19,12 @@ fn schedule(schedule: &mut Schedule) {
         .every_ten_seconds();
 
     schedule
-        .call(dispatch_due_certificate_checks)
-        .name("dispatch-due-certificate-checks")
+        .call(dispatch_due_expiry_checks)
+        .name("dispatch-due-expiry-checks")
         .every_minute();
 }
 
-const CERTIFICATE_CHECK_HOURS: i64 = 24;
+const EXPIRY_CHECK_HOURS: i64 = 24;
 
 pub async fn dispatch_due_checks() -> laravel::Result<()> {
     let now = Timestamp::now();
@@ -47,9 +47,9 @@ pub async fn dispatch_due_checks() -> laravel::Result<()> {
     Ok(())
 }
 
-pub async fn dispatch_due_certificate_checks() -> laravel::Result<()> {
+pub async fn dispatch_due_expiry_checks() -> laravel::Result<()> {
     let now = Timestamp::now();
-    let checked_before = now - CERTIFICATE_CHECK_HOURS.hours();
+    let checked_before = now - EXPIRY_CHECK_HOURS.hours();
 
     let monitors = Monitor::query()
         .filter(
@@ -66,6 +66,23 @@ pub async fn dispatch_due_certificate_checks() -> laravel::Result<()> {
         .await?;
 
         CheckCertificate { monitor }.dispatch().await?;
+    }
+
+    let monitors = Monitor::query()
+        .filter(
+            Monitor::paused.eq(false)
+                & (Monitor::domain_checked_at.is_null() | Monitor::domain_checked_at.le(checked_before)),
+        )
+        .get()
+        .await?;
+
+    for mut monitor in monitors {
+        update!(monitor {
+            domain_checked_at: Some(now)
+        })
+        .await?;
+
+        CheckDomain { monitor }.dispatch().await?;
     }
 
     Ok(())

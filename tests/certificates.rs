@@ -1,4 +1,4 @@
-use app::console::dispatch_due_certificate_checks;
+use app::console::dispatch_due_expiry_checks;
 use app::jobs::CheckCertificate;
 use app::models::{Monitor, User};
 use app::services::expiry_from_der;
@@ -85,13 +85,13 @@ async fn due_certificate_checks_are_queued_once_a_day(_app: Application) -> lara
     })
     .await?;
 
-    dispatch_due_certificate_checks().await?;
+    dispatch_due_expiry_checks().await?;
 
     queue.assert_pushed_times::<CheckCertificate>(2);
     queue.assert_pushed_where::<CheckCertificate>(|job| job.monitor.id == never.id);
     queue.assert_pushed_where::<CheckCertificate>(|job| job.monitor.id == stale.id);
 
-    dispatch_due_certificate_checks().await?;
+    dispatch_due_expiry_checks().await?;
     queue.assert_pushed_times::<CheckCertificate>(2);
 
     Ok(())

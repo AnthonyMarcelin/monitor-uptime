@@ -20,6 +20,7 @@ const form = useForm({
     status_code_max: props.monitor?.status_code_max ?? 299,
     follow_redirects: props.monitor?.follow_redirects ?? true,
     check_ssl: props.monitor?.check_ssl ?? true,
+    check_domain: props.monitor?.check_domain ?? true,
     down_confirmations: props.monitor?.down_confirmations ?? 2,
     required_keyword: props.monitor?.required_keyword ?? '',
     forbidden_keyword: props.monitor?.forbidden_keyword ?? '',
@@ -278,6 +279,21 @@ function submit() {
                 </label>
                 <p id="check_ssl-help" class="mt-1.5 ml-6.5 text-sm text-zinc-600 dark:text-zinc-400">
                     Once a day, for HTTPS URLs.
+                </p>
+            </div>
+
+            <div>
+                <label class="flex w-fit cursor-pointer items-center gap-2.5 text-sm font-medium">
+                    <input
+                        v-model="form.check_domain"
+                        type="checkbox"
+                        aria-describedby="check_domain-help"
+                        class="size-4 rounded border-zinc-300 accent-emerald-600 dark:accent-emerald-500"
+                    />
+                    Check domain expiry
+                </label>
+                <p id="check_domain-help" class="mt-1.5 ml-6.5 text-sm text-zinc-600 dark:text-zinc-400">
+                    Once a day, from the registry. Some registries, like .de, do not publish it.
                 </p>
             </div>
         </fieldset>

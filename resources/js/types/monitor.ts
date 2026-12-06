@@ -17,6 +17,9 @@ export type Monitor = {
     check_ssl: boolean;
     ssl_expires_at: string | null;
     ssl_error: string | null;
+    check_domain: boolean;
+    domain_expires_at: string | null;
+    domain_error: string | null;
 };
 
 export type MonitorStatus = 'up' | 'down';
