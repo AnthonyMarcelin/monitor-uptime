@@ -171,6 +171,35 @@ async fn the_timeout_cannot_exceed_the_interval(app: Application) -> laravel::Re
     Ok(())
 }
 
+#[laravel::test]
+async fn error_messages_use_readable_labels(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let form: Vec<_> = valid_form()
+        .into_iter()
+        .map(|(name, value)| match name {
+            "url" => (name, ""),
+            "timeout_seconds" => (name, "61"),
+            "status_code_min" => (name, "500"),
+            "status_code_max" => (name, "200"),
+            _ => (name, value),
+        })
+        .collect();
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .from("/monitors/create")
+        .form(form)
+        .await
+        .assert_invalid_messages(&[
+            ("url", "The URL field"),
+            ("timeout_seconds", "The timeout field"),
+            ("status_code_max", "The maximum status code field"),
+            ("status_code_max", "500"),
+        ]);
+
+    Ok(())
+}
+
 async fn create_monitor() -> laravel::Result<Monitor> {
     create!(Monitor {
         name: "Old name",
@@ -294,6 +323,7 @@ async fn the_edit_form_holds_the_monitor(app: Application) -> laravel::Result<()
         .acting_as(&user)
         .await
         .assert_inertia()
+        .component("monitors/Edit")
         .equals("monitor.id", monitor.id)
         .equals("monitor.name", "Old name")
         .equals("monitor.url", "https://old.example.com");
