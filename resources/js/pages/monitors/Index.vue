@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 
 import AppLogo from '../../components/AppLogo.vue';
 import StatusBar from '../../components/StatusBar.vue';
@@ -9,7 +9,7 @@ import type { MonitorRow } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
 
-defineProps<{ monitors: MonitorRow[] }>();
+const props = defineProps<{ monitors: MonitorRow[] }>();
 
 usePoll(30_000, { only: ['monitors'] });
 
@@ -72,6 +72,70 @@ function statusDot(monitor: MonitorRow): string {
     return 'bg-zinc-400';
 }
 
+type State = 'down' | 'unknown' | 'up' | 'paused';
+type Filter = 'all' | State;
+type Sort = 'down_first' | 'name' | 'uptime';
+
+const stateOrder: Record<State, number> = { down: 0, unknown: 1, up: 2, paused: 3 };
+
+function stateOf(monitor: MonitorRow): State {
+    if (monitor.paused) {
+        return 'paused';
+    }
+
+    return monitor.status ?? 'unknown';
+}
+
+const search = ref('');
+const filter = ref<Filter>('all');
+const sort = ref<Sort>('down_first');
+
+const counts = computed(() => {
+    const result: Record<State, number> = { down: 0, unknown: 0, up: 0, paused: 0 };
+
+    for (const monitor of props.monitors) {
+        result[stateOf(monitor)]++;
+    }
+
+    return result;
+});
+
+const visibleMonitors = computed(() => {
+    const query = search.value.trim().toLowerCase();
+
+    const matching = props.monitors.filter((monitor) => {
+        const matchesSearch = monitor.name.toLowerCase().includes(query) || monitor.url.toLowerCase().includes(query);
+        const matchesFilter = filter.value === 'all' || stateOf(monitor) === filter.value;
+
+        return matchesSearch && matchesFilter;
+    });
+
+    return matching.toSorted((a, b) => {
+        if (sort.value === 'down_first') {
+            const byState = stateOrder[stateOf(a)] - stateOrder[stateOf(b)];
+
+            if (byState !== 0) {
+                return byState;
+            }
+        }
+
+        if (sort.value === 'uptime') {
+            const byUptime = (a.uptime_24h ?? Infinity) - (b.uptime_24h ?? Infinity);
+
+            if (byUptime !== 0 && !Number.isNaN(byUptime)) {
+                return byUptime;
+            }
+        }
+
+        return a.name.localeCompare(b.name);
+    });
+});
+
+function clearFilters() {
+    search.value = '';
+    filter.value = 'all';
+}
+
 function formatInterval(seconds: number): string {
     if (seconds % 3600 === 0) {
         return `Every ${seconds / 3600} h`;
@@ -125,7 +189,55 @@ function confirmDelete(id: number) {
         <Link v-if="monitors.length > 0" href="/monitors/create" class="btn btn-primary">Add monitor</Link>
     </div>
 
-    <div class="mt-6 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+    <div v-if="monitors.length > 0" class="mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-600 tabular-nums dark:text-zinc-400">
+            <span class="flex items-center gap-1.5">
+                <span class="size-2 rounded-full bg-emerald-500" aria-hidden="true" />{{ counts.up }} up
+            </span>
+            <span
+                class="flex items-center gap-1.5"
+                :class="{ 'font-medium text-red-700 dark:text-red-400': counts.down > 0 }"
+            >
+                <span class="size-2 rounded-full bg-red-600" aria-hidden="true" />{{ counts.down }} down
+            </span>
+            <span class="flex items-center gap-1.5">
+                <span class="size-2 rounded-full bg-amber-500" aria-hidden="true" />{{ counts.paused }} paused
+            </span>
+            <span v-if="counts.unknown > 0" class="flex items-center gap-1.5">
+                <span class="size-2 rounded-full bg-zinc-400" aria-hidden="true" />{{ counts.unknown }} not checked
+            </span>
+        </p>
+
+        <div class="flex flex-col gap-2 sm:flex-row">
+            <label for="search" class="sr-only">Search monitors</label>
+            <input
+                id="search"
+                v-model="search"
+                type="search"
+                placeholder="Search name or URL"
+                autocomplete="off"
+                class="field mt-0 h-9 sm:w-64"
+            />
+
+            <label for="filter" class="sr-only">Filter by status</label>
+            <select id="filter" v-model="filter" class="field mt-0 h-9 sm:w-36">
+                <option value="all">All statuses</option>
+                <option value="up">Up</option>
+                <option value="down">Down</option>
+                <option value="paused">Paused</option>
+                <option value="unknown">Not checked</option>
+            </select>
+
+            <label for="sort" class="sr-only">Sort by</label>
+            <select id="sort" v-model="sort" class="field mt-0 h-9 sm:w-40">
+                <option value="down_first">Down first</option>
+                <option value="name">Name</option>
+                <option value="uptime">Lowest uptime</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="mt-4 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div v-if="monitors.length === 0" class="flex flex-col items-center px-6 py-16 text-center">
             <AppLogo class="size-8 text-emerald-600 dark:text-emerald-400" />
             <h2 class="mt-4 text-base font-semibold">No monitors yet</h2>
@@ -133,6 +245,12 @@ function confirmDelete(id: number) {
                 Add a URL and monitor-uptime will check it on the interval you choose.
             </p>
             <Link href="/monitors/create" class="btn btn-primary mt-6">Add your first monitor</Link>
+        </div>
+
+        <div v-else-if="visibleMonitors.length === 0" class="flex flex-col items-center px-6 py-12 text-center">
+            <h2 class="text-base font-semibold">No monitors match</h2>
+            <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">Try another search or status.</p>
+            <button type="button" class="btn btn-secondary mt-5" @click="clearFilters">Clear filters</button>
         </div>
 
         <table v-else class="w-full table-fixed text-left text-sm">
@@ -151,7 +269,7 @@ function confirmDelete(id: number) {
             </thead>
             <tbody>
                 <tr
-                    v-for="monitor in monitors"
+                    v-for="monitor in visibleMonitors"
                     :key="monitor.id"
                     class="border-t border-zinc-200 transition-colors duration-150 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
                 >
