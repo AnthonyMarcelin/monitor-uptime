@@ -36,13 +36,19 @@ onUnmounted(() => {
         class="min-h-screen bg-zinc-100 text-zinc-900 selection:bg-emerald-200 dark:bg-zinc-950 dark:text-zinc-100 dark:scheme-dark dark:selection:bg-emerald-800"
     >
         <header class="border-b border-zinc-200 dark:border-zinc-800">
-            <div class="mx-auto flex h-14 max-w-5xl items-center gap-8 px-6">
-                <Link href="/monitors" class="focus-ring flex items-center gap-2.5 rounded-sm">
+            <div class="mx-auto flex h-14 max-w-5xl items-center gap-5 px-6 sm:gap-8">
+                <Link
+                    href="/monitors"
+                    aria-label="monitor-uptime"
+                    class="focus-ring flex items-center gap-2.5 rounded-sm"
+                >
                     <AppLogo class="size-5 text-emerald-600 dark:text-emerald-400" />
-                    <span class="text-sm font-semibold tracking-tight">monitor-uptime</span>
+                    <span class="hidden text-sm font-semibold tracking-tight whitespace-nowrap sm:inline"
+                        >monitor-uptime</span
+                    >
                 </Link>
 
-                <nav class="flex items-center gap-6 text-sm">
+                <nav class="flex items-center gap-4 text-sm whitespace-nowrap sm:gap-6">
                     <Link
                         href="/monitors"
                         class="focus-ring rounded-sm transition-colors duration-150"
@@ -65,13 +71,24 @@ onUnmounted(() => {
                     >
                         Alert contacts
                     </Link>
+                    <Link
+                        href="/status-pages"
+                        class="focus-ring rounded-sm transition-colors duration-150"
+                        :class="
+                            $page.url.startsWith('/status-pages')
+                                ? 'font-medium text-zinc-900 dark:text-zinc-100'
+                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                        "
+                    >
+                        Status pages
+                    </Link>
                 </nav>
 
                 <Link
                     href="/logout"
                     method="post"
                     as="button"
-                    class="focus-ring ml-auto cursor-pointer rounded-sm text-sm text-zinc-600 transition-colors duration-150 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    class="focus-ring ml-auto cursor-pointer whitespace-nowrap rounded-sm text-sm text-zinc-600 transition-colors duration-150 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
                 >
                     Log out
                 </Link>
