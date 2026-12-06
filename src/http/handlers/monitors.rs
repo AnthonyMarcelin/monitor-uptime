@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
 
+use crate::http::handlers::heartbeats;
 use crate::models::{AlertContact, Check, Incident, Monitor, MonitorKind};
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
 use crate::monitor_rows::{ListFilters, Window, latest_incidents, monitor_rows, overview};
@@ -112,16 +113,21 @@ pub async fn index(Query(filters): Query<ListFilters>) -> laravel::Result<Page> 
     ))
 }
 
-pub async fn show(monitor: Monitor, Query(filters): Query<DetailFilters>) -> Page {
+pub async fn show(monitor: Monitor, Query(filters): Query<DetailFilters>) -> laravel::Result<Page> {
     let now = Timestamp::now();
+    let heartbeat_url = match (monitor.kind, &monitor.heartbeat_token) {
+        (MonitorKind::Heartbeat, Some(token)) => Some(route!(heartbeats::ping, token.as_str())?),
+        _ => None,
+    };
     let monitor_id = monitor.id;
     let interval_seconds = i64::from(monitor.interval_seconds);
     let uptime_monitor = monitor.clone();
 
-    inertia::render(
+    Ok(inertia::render(
         "monitors/Show",
         props! {
             monitor,
+            heartbeat_url,
             last_check => inertia::lazy(async move || {
                 Check::query()
                     .filter(Check::monitor_id.eq(monitor_id))
@@ -140,7 +146,7 @@ pub async fn show(monitor: Monitor, Query(filters): Query<DetailFilters>) -> Pag
             }),
             latency => inertia::lazy(async move || latency(monitor_id, interval_seconds, filters.latency, now).await),
         },
-    )
+    ))
 }
 
 async fn all_contacts() -> laravel::Result<Vec<AlertContact>> {

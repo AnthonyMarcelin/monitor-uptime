@@ -219,3 +219,31 @@ async fn heartbeats_skip_the_expiry_checks(_app: Application) -> laravel::Result
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_detail_page_shows_the_ping_url_of_a_heartbeat(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let heartbeat = create_heartbeat(Timestamp::now() + 10.minutes()).await?;
+    let shop = create!(Monitor {
+        name: "Shop",
+        url: "https://example.com",
+    })
+    .await?;
+
+    app.get(format!("/monitors/{}", heartbeat.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .satisfies("heartbeat_url", |url: String| url.ends_with("/heartbeat/backup-token"))
+        .equals("monitor.kind", "heartbeat")
+        .equals("monitor.grace_seconds", 600);
+
+    app.get(format!("/monitors/{}", shop.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("heartbeat_url", serde_json::Value::Null)
+        .equals("monitor.kind", "http");
+
+    Ok(())
+}

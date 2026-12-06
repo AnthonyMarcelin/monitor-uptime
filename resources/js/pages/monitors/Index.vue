@@ -55,7 +55,8 @@ const visibleMonitors = computed(() => {
     const query = search.value.trim().toLowerCase();
 
     const matching = props.monitors.filter((monitor) => {
-        const matchesSearch = monitor.name.toLowerCase().includes(query) || monitor.url.toLowerCase().includes(query);
+        const matchesSearch =
+            monitor.name.toLowerCase().includes(query) || (monitor.url?.toLowerCase().includes(query) ?? false);
         const matchesFilter = filter.value === 'all' || stateOf(monitor) === filter.value;
 
         return matchesSearch && matchesFilter;
@@ -355,11 +356,13 @@ function confirmDelete(id: number) {
                             {{ monitor.name }}
                         </Link>
                         <div
+                            v-if="monitor.url"
                             class="truncate font-mono text-[0.8125rem] text-zinc-600 dark:text-zinc-400"
                             :title="monitor.url"
                         >
                             {{ monitor.url }}
                         </div>
+                        <div v-else class="truncate text-[0.8125rem] text-zinc-600 dark:text-zinc-400">Heartbeat</div>
                     </td>
                     <td class="hidden px-4 py-3 md:table-cell">
                         <StatusBar :bars="monitor.bars" :uptime="monitor.uptime" :label="periodLabel" />

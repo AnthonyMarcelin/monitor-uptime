@@ -3,7 +3,7 @@ import { Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 import type { AlertContact } from '../types/alert-contact';
-import type { Monitor } from '../types/monitor';
+import type { Monitor, MonitorKind } from '../types/monitor';
 
 const props = defineProps<{
     monitor?: Monitor;
@@ -13,8 +13,10 @@ const props = defineProps<{
 
 const form = useForm({
     name: props.monitor?.name ?? '',
+    kind: props.monitor?.kind ?? ('http' as MonitorKind),
     url: props.monitor?.url ?? '',
     interval_seconds: props.monitor?.interval_seconds ?? 300,
+    grace_seconds: props.monitor?.grace_seconds ?? 300,
     timeout_seconds: props.monitor?.timeout_seconds ?? 30,
     status_code_min: props.monitor?.status_code_min ?? 200,
     status_code_max: props.monitor?.status_code_max ?? 299,
@@ -32,6 +34,13 @@ const form = useForm({
 const contactsError = computed(
     () => Object.entries(form.errors).find(([field]) => field.startsWith('alert_contact_ids'))?.[1],
 );
+
+const kinds: { value: MonitorKind; label: string; description: string }[] = [
+    { value: 'http', label: 'HTTP(S)', description: 'We request your URL and check the response.' },
+    { value: 'heartbeat', label: 'Heartbeat', description: 'Your cron job or script pings us. Silence means down.' },
+];
+
+const isHttp = computed(() => form.kind === 'http');
 
 const intervalPresets = [
     { seconds: 30, label: '30 seconds' },
@@ -56,6 +65,26 @@ const intervalOptions = computed(() => {
     return [...intervalPresets, { seconds: stored, label: `${stored} seconds` }].sort((a, b) => a.seconds - b.seconds);
 });
 
+const gracePresets = [
+    { seconds: 0, label: 'None' },
+    { seconds: 60, label: '1 minute' },
+    { seconds: 300, label: '5 minutes' },
+    { seconds: 600, label: '10 minutes' },
+    { seconds: 900, label: '15 minutes' },
+    { seconds: 1800, label: '30 minutes' },
+    { seconds: 3600, label: '1 hour' },
+];
+
+const graceOptions = computed(() => {
+    const stored = props.monitor?.grace_seconds;
+
+    if (stored === undefined || gracePresets.some((preset) => preset.seconds === stored)) {
+        return gracePresets;
+    }
+
+    return [...gracePresets, { seconds: stored, label: `${stored} seconds` }].sort((a, b) => a.seconds - b.seconds);
+});
+
 const confirmationOptions = [1, 2, 3, 4, 5];
 
 function submit() {
@@ -73,7 +102,38 @@ function submit() {
         novalidate
         @submit.prevent="submit"
     >
-        <fieldset class="space-y-5 p-6">
+        <fieldset class="p-6">
+            <legend class="text-sm font-semibold">Type</legend>
+            <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                <label
+                    v-for="kind in kinds"
+                    :key="kind.value"
+                    class="flex cursor-pointer gap-3 rounded-md border px-3.5 py-3 transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-emerald-600"
+                    :class="
+                        form.kind === kind.value
+                            ? 'border-emerald-600 bg-emerald-50/60 dark:border-emerald-500 dark:bg-emerald-950/30'
+                            : 'border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800/50'
+                    "
+                >
+                    <input
+                        v-model="form.kind"
+                        type="radio"
+                        name="kind"
+                        :value="kind.value"
+                        class="mt-0.5 size-4 accent-emerald-600 focus-visible:outline-none dark:accent-emerald-500"
+                    />
+                    <span>
+                        <span class="block text-sm font-medium">{{ kind.label }}</span>
+                        <span class="block text-sm text-zinc-600 dark:text-zinc-400">{{ kind.description }}</span>
+                    </span>
+                </label>
+            </div>
+            <p v-if="form.errors.kind" class="mt-2 text-sm text-red-700 dark:text-red-400">
+                {{ form.errors.kind }}
+            </p>
+        </fieldset>
+
+        <fieldset class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
             <legend class="sr-only">Target</legend>
             <h2 class="text-sm font-semibold" aria-hidden="true">Target</h2>
 
@@ -95,7 +155,7 @@ function submit() {
                 </p>
             </div>
 
-            <div>
+            <div v-if="isHttp">
                 <label for="url" class="block text-sm font-medium">URL</label>
                 <input
                     id="url"
@@ -119,12 +179,14 @@ function submit() {
             <h2 class="text-sm font-semibold" aria-hidden="true">Check</h2>
 
             <div>
-                <label for="interval_seconds" class="block text-sm font-medium">Check every</label>
+                <label for="interval_seconds" class="block text-sm font-medium">
+                    {{ isHttp ? 'Check every' : 'Expect a ping every' }}
+                </label>
                 <select
                     id="interval_seconds"
                     v-model.number="form.interval_seconds"
                     :aria-invalid="form.errors.interval_seconds ? 'true' : undefined"
-                    aria-describedby="interval_seconds-error"
+                    aria-describedby="interval_seconds-help"
                     class="field"
                     :class="{ 'field-invalid': form.errors.interval_seconds }"
                 >
@@ -134,14 +196,47 @@ function submit() {
                 </select>
                 <p
                     v-if="form.errors.interval_seconds"
-                    id="interval_seconds-error"
+                    id="interval_seconds-help"
                     class="mt-2 text-sm text-red-700 dark:text-red-400"
                 >
                     {{ form.errors.interval_seconds }}
                 </p>
+                <p v-else-if="!isHttp" id="interval_seconds-help" class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+                    How often your job runs.
+                </p>
             </div>
 
-            <div>
+            <div v-if="!isHttp">
+                <label for="grace_seconds" class="block text-sm font-medium">Grace period</label>
+                <select
+                    id="grace_seconds"
+                    v-model.number="form.grace_seconds"
+                    :aria-invalid="form.errors.grace_seconds ? 'true' : undefined"
+                    aria-describedby="grace_seconds-help"
+                    class="field w-48"
+                    :class="{ 'field-invalid': form.errors.grace_seconds }"
+                >
+                    <option v-for="option in graceOptions" :key="option.seconds" :value="option.seconds">
+                        {{ option.label }}
+                    </option>
+                </select>
+                <p
+                    id="grace_seconds-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.grace_seconds
+                            ? 'text-red-700 dark:text-red-400'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{
+                        form.errors.grace_seconds ??
+                        'Extra time before a late ping counts as down, for jobs that take a while to finish.'
+                    }}
+                </p>
+            </div>
+
+            <div v-if="isHttp">
                 <label for="timeout_seconds" class="block text-sm font-medium">Timeout</label>
                 <div class="relative mt-2 w-40">
                     <input
@@ -175,7 +270,7 @@ function submit() {
                 </p>
             </div>
 
-            <div>
+            <div v-if="isHttp">
                 <label for="down_confirmations" class="block text-sm font-medium">Confirm down after</label>
                 <select
                     id="down_confirmations"
@@ -206,7 +301,7 @@ function submit() {
             </div>
         </fieldset>
 
-        <fieldset class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
+        <fieldset v-if="isHttp" class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
             <legend class="sr-only">Response</legend>
             <h2 class="text-sm font-semibold" aria-hidden="true">Response</h2>
 
@@ -298,7 +393,7 @@ function submit() {
             </div>
         </fieldset>
 
-        <fieldset class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
+        <fieldset v-if="isHttp" class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
             <legend class="sr-only">Content checks</legend>
             <h2 class="text-sm font-semibold" aria-hidden="true">Content checks</h2>
 

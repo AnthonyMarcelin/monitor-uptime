@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onUnmounted, ref } from 'vue';
 
 import ExpiryCard from '../../components/ExpiryCard.vue';
 import LatencyChart from '../../components/LatencyChart.vue';
@@ -14,6 +14,7 @@ defineOptions({ layout: AppLayout });
 
 const props = defineProps<{
     monitor: Monitor;
+    heartbeat_url: string | null;
     last_check: Check | null;
     uptimes: PeriodUptime[];
     incidents: Incident[];
@@ -31,13 +32,65 @@ const periodLabels: Record<PeriodUptime['period'], string> = {
     '365d': 'Last 365 days',
 };
 
-const usesHttps = computed(() => props.monitor.url.startsWith('https://'));
+const isHttp = computed(() => props.monitor.kind === 'http');
+
+const usesHttps = computed(() => props.monitor.url?.startsWith('https://') ?? false);
 
 const hasDomainName = computed(() => {
+    if (!props.monitor.url) {
+        return false;
+    }
+
     const host = new URL(props.monitor.url).hostname;
 
     return !/^[\d.]+$/.test(host) && !host.startsWith('[');
 });
+
+const cronLine = computed(() => `0 3 * * * /path/to/job.sh && curl -fsS -m 10 --retry 3 ${props.heartbeat_url}`);
+
+type CopyTarget = 'ping-url' | 'cron-line';
+
+const copied = ref<{ target: CopyTarget; ok: boolean } | null>(null);
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function copy(target: CopyTarget) {
+    const element = document.getElementById(target);
+
+    if (!element) {
+        return;
+    }
+
+    try {
+        await navigator.clipboard.writeText(element.textContent ?? '');
+        copied.value = { target, ok: true };
+    } catch {
+        window.getSelection()?.selectAllChildren(element);
+        copied.value = { target, ok: false };
+    }
+
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied.value = null), 4000);
+}
+
+function copyLabel(target: CopyTarget): string {
+    if (copied.value?.target !== target) {
+        return 'Copy';
+    }
+
+    return copied.value.ok ? 'Copied' : 'Selected';
+}
+
+const copyAnnouncement = computed(() => {
+    if (!copied.value) {
+        return '';
+    }
+
+    return copied.value.ok
+        ? 'Copied to clipboard'
+        : 'The browser blocked copying. The text is selected: press Ctrl+C or Cmd+C.';
+});
+
+onUnmounted(() => clearTimeout(copiedTimer));
 
 const lastDay = computed(() => props.uptimes.find((uptime) => uptime.period === '24h'));
 const longerPeriods = computed(() => props.uptimes.filter((uptime) => uptime.period !== '24h'));
@@ -126,6 +179,7 @@ function confirmDelete() {
             <h1 class="truncate text-2xl font-semibold tracking-tight">{{ monitor.name }}</h1>
             <p class="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-zinc-600 dark:text-zinc-400">
                 <a
+                    v-if="monitor.url"
                     :href="monitor.url"
                     target="_blank"
                     rel="noopener noreferrer"
@@ -133,8 +187,14 @@ function confirmDelete() {
                 >
                     {{ monitor.url }}
                 </a>
-                <span aria-hidden="true">·</span>
-                <span>HTTP, {{ formatInterval(monitor.interval_seconds).toLowerCase() }}</span>
+                <span v-if="monitor.url" aria-hidden="true">·</span>
+                <span v-if="isHttp">HTTP, {{ formatInterval(monitor.interval_seconds).toLowerCase() }}</span>
+                <span v-else>
+                    Heartbeat, expected {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
+                    <template v-if="monitor.grace_seconds > 0">
+                        + {{ formatDuration(monitor.grace_seconds * 1000) }} grace
+                    </template>
+                </span>
             </p>
         </div>
 
@@ -168,7 +228,9 @@ function confirmDelete() {
         </div>
 
         <div class="min-w-0 px-5 py-4">
-            <h2 class="text-xs font-medium tracking-wide text-zinc-500 uppercase">Last check</h2>
+            <h2 class="text-xs font-medium tracking-wide text-zinc-500 uppercase">
+                {{ isHttp ? 'Last check' : 'Last ping' }}
+            </h2>
             <template v-if="last_check">
                 <p class="mt-2 text-base tabular-nums">
                     {{ formatAgo(now - new Date(last_check.checked_at).getTime()) }}
@@ -184,7 +246,9 @@ function confirmDelete() {
                     {{ checkResult(last_check) }}
                 </p>
             </template>
-            <p v-else class="mt-2 text-base text-zinc-600 dark:text-zinc-400">Not checked yet</p>
+            <p v-else class="mt-2 text-base text-zinc-600 dark:text-zinc-400">
+                {{ isHttp ? 'Not checked yet' : 'No ping yet' }}
+            </p>
         </div>
 
         <div class="min-w-0 px-5 py-4">
@@ -194,6 +258,50 @@ function confirmDelete() {
                 <p class="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{{ uptimeDetail(lastDay) }}</p>
             </template>
         </div>
+    </section>
+
+    <section
+        v-if="heartbeat_url"
+        aria-labelledby="ping-url-title"
+        class="mt-6 rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900"
+    >
+        <h2 id="ping-url-title" class="text-base font-semibold">Ping URL</h2>
+        <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Call this URL (GET, POST or HEAD) each time your job finishes. Keep it secret: anyone with it can mark the
+            monitor up.
+        </p>
+
+        <div class="mt-3 flex items-center gap-2">
+            <code
+                id="ping-url"
+                class="min-w-0 flex-1 truncate rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-[0.8125rem] dark:border-zinc-800 dark:bg-zinc-950"
+                >{{ heartbeat_url }}</code
+            >
+            <button type="button" class="btn btn-secondary shrink-0" @click="copy('ping-url')">
+                {{ copyLabel('ping-url') }}
+            </button>
+        </div>
+
+        <h3 class="mt-4 text-sm font-medium">Example crontab line</h3>
+        <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            <code class="font-mono text-[0.8125rem]">&amp;&amp;</code> pings only when the job succeeds, so a failed run
+            also raises an alert.
+        </p>
+        <div class="mt-2 flex items-start gap-2">
+            <pre
+                class="min-w-0 flex-1 overflow-x-auto rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-[0.8125rem] dark:border-zinc-800 dark:bg-zinc-950"
+            ><code id="cron-line">{{ cronLine }}</code></pre>
+            <button type="button" class="btn btn-secondary shrink-0" @click="copy('cron-line')">
+                {{ copyLabel('cron-line') }}
+            </button>
+        </div>
+        <p
+            class="mt-2 min-h-5 text-sm text-zinc-600 dark:text-zinc-400"
+            :class="{ 'sr-only': copied?.ok !== false }"
+            aria-live="polite"
+        >
+            {{ copyAnnouncement }}
+        </p>
     </section>
 
     <section class="mt-8">
@@ -213,7 +321,7 @@ function confirmDelete() {
         </dl>
     </section>
 
-    <section class="mt-8">
+    <section v-if="isHttp" class="mt-8">
         <h2 class="text-base font-semibold">Expiry</h2>
         <dl class="mt-3 grid gap-3 sm:grid-cols-2">
             <ExpiryCard
@@ -235,7 +343,13 @@ function confirmDelete() {
         </dl>
     </section>
 
-    <LatencyChart class="mt-8" :latency="latency" :loading="loadingLatency" @change-period="changeLatencyPeriod" />
+    <LatencyChart
+        v-if="isHttp"
+        class="mt-8"
+        :latency="latency"
+        :loading="loadingLatency"
+        @change-period="changeLatencyPeriod"
+    />
 
     <section class="mt-8">
         <h2 class="text-base font-semibold">Incidents</h2>

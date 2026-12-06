@@ -1,7 +1,10 @@
 export type Monitor = {
     id: number;
     name: string;
-    url: string;
+    kind: MonitorKind;
+    url: string | null;
+    heartbeat_token: string | null;
+    grace_seconds: number;
     interval_seconds: number;
     timeout_seconds: number;
     status_code_min: number;
@@ -21,6 +24,8 @@ export type Monitor = {
     domain_expires_at: string | null;
     domain_error: string | null;
 };
+
+export type MonitorKind = 'http' | 'heartbeat';
 
 export type MonitorStatus = 'up' | 'down';
 
