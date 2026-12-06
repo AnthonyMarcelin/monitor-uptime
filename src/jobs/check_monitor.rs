@@ -1,10 +1,11 @@
 use laravel::container::Inject;
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::queue::{Queueable, job};
 use laravel::time::Timestamp;
 
-use crate::models::{Check, Monitor, MonitorStatus};
+use crate::models::{Check, Incident, Monitor, MonitorStatus};
 use crate::services::Checker;
 
 const RECHECK_AFTER_SECONDS: i64 = 30;
@@ -21,23 +22,7 @@ impl CheckMonitor {
         let result = checker.check(&monitor).await;
         let now = Timestamp::now();
 
-        create!(Check {
-            monitor_id: monitor.id,
-            checked_at: now,
-            up: result.up,
-            status_code: result.status_code,
-            latency_ms: result.latency_ms,
-            error: result.error,
-        })
-        .await?;
-
         let (status, failure_streak) = next_state(&monitor, result.up);
-
-        let status_changed_at = if status != monitor.status {
-            Some(now)
-        } else {
-            monitor.status_changed_at
-        };
 
         let next_check_at = if !result.up && status != Some(MonitorStatus::Down) {
             let recheck_at = now + RECHECK_AFTER_SECONDS.seconds();
@@ -50,11 +35,53 @@ impl CheckMonitor {
             monitor.next_check_at
         };
 
-        update!(monitor {
-            status: status,
-            failure_streak: failure_streak,
-            status_changed_at: status_changed_at,
-            next_check_at: next_check_at,
+        db::transaction(async |_tx| {
+            create!(Check {
+                monitor_id: monitor.id,
+                checked_at: now,
+                up: result.up,
+                status_code: result.status_code,
+                latency_ms: result.latency_ms,
+                error: result.error.clone(),
+            })
+            .await?;
+
+            let status_changed_at = match (monitor.status, status) {
+                (Some(MonitorStatus::Down), Some(MonitorStatus::Up)) => {
+                    update!(Incident::query().filter(
+                        Incident::monitor_id.eq(monitor.id) & Incident::resolved_at.is_null()
+                    ) {
+                        resolved_at: Some(now),
+                    })
+                    .await?;
+
+                    Some(now)
+                }
+                (old, Some(MonitorStatus::Down)) if old != Some(MonitorStatus::Down) => {
+                    let first_failure = first_failure(monitor.id, failure_streak).await?;
+
+                    create!(Incident {
+                        monitor_id: monitor.id,
+                        started_at: first_failure.checked_at,
+                        cause: first_failure.error.clone(),
+                    })
+                    .await?;
+
+                    Some(first_failure.checked_at)
+                }
+                (old, new) if old != new => Some(now),
+                _ => monitor.status_changed_at,
+            };
+
+            update!(monitor {
+                status: status,
+                failure_streak: failure_streak,
+                status_changed_at: status_changed_at,
+                next_check_at: next_check_at,
+            })
+            .await?;
+
+            Ok(())
         })
         .await?;
 
@@ -74,4 +101,15 @@ fn next_state(monitor: &Monitor, up: bool) -> (Option<MonitorStatus>, i16) {
     } else {
         (monitor.status, failure_streak)
     }
+}
+
+async fn first_failure(monitor_id: u64, failure_streak: i16) -> laravel::Result<Check> {
+    let streak = Check::query()
+        .filter(Check::monitor_id.eq(monitor_id))
+        .order_by(Check::id.desc())
+        .limit(u64::try_from(failure_streak).unwrap_or(1))
+        .get()
+        .await?;
+
+    Ok(streak.into_iter().last().expect("the failing check was just inserted"))
 }
