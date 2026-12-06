@@ -9,6 +9,7 @@ pub mod mail;
 pub mod models;
 pub mod monitor_detail;
 pub mod monitor_rows;
+pub mod monitor_state;
 pub mod notifications;
 pub mod public_status;
 pub mod routes;

@@ -12,6 +12,26 @@ pub struct CheckResult {
     pub error: Option<String>,
 }
 
+impl CheckResult {
+    pub fn passed() -> Self {
+        Self {
+            up: true,
+            status_code: None,
+            latency_ms: None,
+            error: None,
+        }
+    }
+
+    pub fn failed(error: String) -> Self {
+        Self {
+            up: false,
+            status_code: None,
+            latency_ms: None,
+            error: Some(error),
+        }
+    }
+}
+
 pub struct Checker {
     following: Client,
     not_following: Client,
@@ -30,6 +50,10 @@ impl Default for Checker {
 
 impl Checker {
     pub async fn check(&self, monitor: &Monitor) -> CheckResult {
+        let Some(url) = monitor.url.as_deref() else {
+            return CheckResult::failed("The monitor has no URL".to_string());
+        };
+
         let client = if monitor.follow_redirects {
             &self.following
         } else {
@@ -37,7 +61,7 @@ impl Checker {
         };
 
         let started = Instant::now();
-        let request = client.get(&monitor.url).timeout(monitor.timeout_seconds.seconds());
+        let request = client.get(url).timeout(monitor.timeout_seconds.seconds());
 
         match request.await {
             Ok(response) => {

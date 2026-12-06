@@ -77,7 +77,7 @@ async fn a_monitor_is_created_from_the_form(app: Application) -> laravel::Result
 
     let monitor = &monitors[0];
     assert_eq!(monitor.name, "Example");
-    assert_eq!(monitor.url, "https://example.com");
+    assert_eq!(monitor.url.as_deref(), Some("https://example.com"));
     assert_eq!(monitor.interval_seconds, 60);
     assert_eq!(monitor.timeout_seconds, 10);
     assert_eq!(monitor.status_code_min, 200);
@@ -226,7 +226,7 @@ async fn a_monitor_is_updated_from_the_form(app: Application) -> laravel::Result
 
     let updated = Monitor::find_or_fail(monitor.id).await?;
     assert_eq!(updated.name, "Example");
-    assert_eq!(updated.url, "https://example.com");
+    assert_eq!(updated.url.as_deref(), Some("https://example.com"));
     assert_eq!(updated.interval_seconds, 60);
     assert_eq!(updated.timeout_seconds, 10);
     assert_eq!(updated.status_code_max, 399);
@@ -249,7 +249,7 @@ async fn an_invalid_update_leaves_the_monitor_unchanged(app: Application) -> lar
 
     let stored = Monitor::find_or_fail(monitor.id).await?;
     assert_eq!(stored.name, "Old name");
-    assert_eq!(stored.url, "https://old.example.com");
+    assert_eq!(stored.url.as_deref(), Some("https://old.example.com"));
 
     Ok(())
 }

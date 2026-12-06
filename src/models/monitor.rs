@@ -12,11 +12,24 @@ pub enum MonitorStatus {
     Down,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum MonitorKind {
+    #[default]
+    Http,
+    Heartbeat,
+}
+
 #[model]
 pub struct Monitor {
     pub id: u64,
     pub name: String,
-    pub url: String,
+    #[default]
+    pub kind: MonitorKind,
+    pub url: Option<String>,
+    pub heartbeat_token: Option<String>,
+    #[default]
+    pub grace_seconds: i32,
     #[default]
     pub interval_seconds: i32,
     #[default]
@@ -62,4 +75,13 @@ pub struct Monitor {
 
     #[belongs_to_many]
     pub status_pages: BelongsToMany<StatusPage>,
+}
+
+impl Monitor {
+    pub fn target(&self) -> String {
+        match &self.url {
+            Some(url) => url.clone(),
+            None => format!("The heartbeat of {}", self.name),
+        }
+    }
 }

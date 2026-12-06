@@ -1,11 +1,13 @@
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::str;
 use laravel::time::Timestamp;
 
-use crate::models::{AlertContact, Check, Incident, Monitor};
+use crate::models::{AlertContact, Check, Incident, Monitor, MonitorKind};
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
 use crate::monitor_rows::{ListFilters, Window, latest_incidents, monitor_rows, overview};
+use crate::monitor_state::heartbeat_deadline;
 
 #[laravel::input(fills = Monitor)]
 #[validate(authenticated)]
@@ -13,8 +15,12 @@ pub struct MonitorForm {
     #[validate(required, max_length(255))]
     name: String,
 
-    #[validate(required, url, max_length(2048), label = "URL")]
-    url: String,
+    #[serde(default)]
+    kind: MonitorKind,
+
+    #[fill(skip)]
+    #[validate(required_unless(kind, "heartbeat"), url, max_length(2048), label = "URL")]
+    url: Option<String>,
 
     #[validate(required, min_value(30), max_value(86400), label = "check interval")]
     interval_seconds: i32,
@@ -36,6 +42,10 @@ pub struct MonitorForm {
 
     #[serde(default)]
     follow_redirects: bool,
+
+    #[serde(default = "default_grace_seconds")]
+    #[validate(min_value(0), max_value(86400), label = "grace period")]
+    grace_seconds: i32,
 
     #[validate(required, min_value(1), max_value(5), label = "down confirmations")]
     down_confirmations: i16,
@@ -59,6 +69,33 @@ pub struct MonitorForm {
     #[serde(default)]
     #[validate(each(exists(AlertContact::id)), label = "alert contacts")]
     alert_contact_ids: Vec<u64>,
+}
+
+fn default_grace_seconds() -> i32 {
+    300
+}
+
+impl MonitorForm {
+    fn monitor_url(&self) -> Option<String> {
+        match self.kind {
+            MonitorKind::Http => self.url.clone(),
+            MonitorKind::Heartbeat => None,
+        }
+    }
+
+    fn first_check_at(&self, now: Timestamp) -> Option<Timestamp> {
+        match self.kind {
+            MonitorKind::Http => None,
+            MonitorKind::Heartbeat => Some(heartbeat_deadline(self.interval_seconds, self.grace_seconds, now)),
+        }
+    }
+
+    fn new_token(&self, current: Option<String>) -> Option<String> {
+        match self.kind {
+            MonitorKind::Http => current,
+            MonitorKind::Heartbeat => current.or_else(|| Some(str::random(32))),
+        }
+    }
 }
 
 #[laravel::auth::page(home)]
@@ -117,7 +154,13 @@ pub async fn create() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
-    let monitor = create!(Monitor { ..&form }).await?;
+    let monitor = create!(Monitor {
+        url: form.monitor_url(),
+        heartbeat_token: form.new_token(None),
+        next_check_at: form.first_check_at(Timestamp::now()),
+        ..&form
+    })
+    .await?;
     monitor.alert_contacts().sync(&form.alert_contact_ids).await?;
 
     Ok(redirect!(index))
@@ -140,9 +183,26 @@ pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
 }
 
 pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
-    let ssl_target_changed = monitor.url != form.url || monitor.check_ssl != form.check_ssl;
-    let domain_target_changed = monitor.url != form.url || monitor.check_domain != form.check_domain;
-    update!(monitor { ..&form }).await?;
+    let url = form.monitor_url();
+    let ssl_target_changed = monitor.url != url || monitor.check_ssl != form.check_ssl;
+    let domain_target_changed = monitor.url != url || monitor.check_domain != form.check_domain;
+    let timing_changed = monitor.kind != form.kind
+        || (form.kind == MonitorKind::Heartbeat
+            && (monitor.interval_seconds != form.interval_seconds || monitor.grace_seconds != form.grace_seconds));
+    let next_check_at = if timing_changed {
+        form.first_check_at(Timestamp::now())
+    } else {
+        monitor.next_check_at
+    };
+    let heartbeat_token = form.new_token(monitor.heartbeat_token.clone());
+
+    update!(monitor {
+        url: url,
+        heartbeat_token: heartbeat_token,
+        next_check_at: next_check_at,
+        ..&form
+    })
+    .await?;
 
     if ssl_target_changed {
         update!(monitor {

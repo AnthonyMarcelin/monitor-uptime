@@ -17,7 +17,11 @@ impl CheckCertificate {
     async fn handle(self, certificates: Inject<Certificates>) -> laravel::Result<()> {
         let mut monitor = self.monitor;
 
-        if !monitor.check_ssl || !monitor.url.starts_with("https://") {
+        let Some(url) = monitor
+            .url
+            .clone()
+            .filter(|url| monitor.check_ssl && url.starts_with("https://"))
+        else {
             update!(monitor {
                 ssl_expires_at: None,
                 ssl_error: None,
@@ -27,10 +31,10 @@ impl CheckCertificate {
             .await?;
 
             return Ok(());
-        }
+        };
 
         let limit = std::time::Duration::from_secs(monitor.timeout_seconds.unsigned_abs().into());
-        let (expires_at, error) = match certificates.expiry(&monitor.url, limit).await {
+        let (expires_at, error) = match certificates.expiry(&url, limit).await {
             Ok(expires_at) => (Some(expires_at), None),
             Err(error) => (None, Some(error)),
         };

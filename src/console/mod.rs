@@ -7,7 +7,7 @@ use laravel::schedule::{self, Schedule};
 use laravel::time::Timestamp;
 
 use crate::jobs::{CheckCertificate, CheckDomain, CheckMonitor};
-use crate::models::Monitor;
+use crate::models::{Monitor, MonitorKind};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -54,6 +54,7 @@ pub async fn dispatch_due_expiry_checks() -> laravel::Result<()> {
     let monitors = Monitor::query()
         .filter(
             Monitor::paused.eq(false)
+                & Monitor::kind.eq(MonitorKind::Http)
                 & (Monitor::ssl_checked_at.is_null() | Monitor::ssl_checked_at.le(checked_before)),
         )
         .get()
@@ -71,6 +72,7 @@ pub async fn dispatch_due_expiry_checks() -> laravel::Result<()> {
     let monitors = Monitor::query()
         .filter(
             Monitor::paused.eq(false)
+                & Monitor::kind.eq(MonitorKind::Http)
                 & (Monitor::domain_checked_at.is_null() | Monitor::domain_checked_at.le(checked_before)),
         )
         .get()

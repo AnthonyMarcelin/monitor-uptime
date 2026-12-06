@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 use laravel::session::StartSession;
 
-use crate::http::handlers::{alert_contacts, auth, monitors, status_pages};
+use crate::http::handlers::{alert_contacts, auth, heartbeats, monitors, status_pages};
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/monitors");
@@ -15,6 +15,11 @@ pub fn routes(route: &mut Router) {
     });
 
     route.get("/status/{status_page:slug}", status_pages::public);
+
+    route
+        .any("/heartbeat/{monitor:heartbeat_token}", heartbeats::ping)
+        .without_middleware::<PreventRequestForgery>()
+        .without_middleware::<StartSession>();
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
