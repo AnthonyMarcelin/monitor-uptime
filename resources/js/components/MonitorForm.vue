@@ -40,11 +40,13 @@ const contactsError = computed(
 const kinds: { value: MonitorKind; label: string; description: string }[] = [
     { value: 'http', label: 'HTTP(S)', description: 'We request a URL and check the response.' },
     { value: 'port', label: 'Port', description: 'We open a TCP connection to a host.' },
+    { value: 'ping', label: 'Ping', description: 'We send an ICMP echo and wait for the reply.' },
     { value: 'heartbeat', label: 'Heartbeat', description: 'Your cron job pings us. Silence means down.' },
 ];
 
 const isHttp = computed(() => form.kind === 'http');
 const isPort = computed(() => form.kind === 'port');
+const hasHost = computed(() => form.kind === 'port' || form.kind === 'ping');
 const isHeartbeat = computed(() => form.kind === 'heartbeat');
 
 const commonPorts = [
@@ -117,7 +119,7 @@ function submit() {
     >
         <fieldset class="p-6">
             <legend class="text-sm font-semibold">Type</legend>
-            <div class="mt-3 grid gap-2 sm:grid-cols-3">
+            <div class="mt-3 grid gap-2 sm:grid-cols-2">
                 <label
                     v-for="kind in kinds"
                     :key="kind.value"
@@ -186,14 +188,14 @@ function submit() {
                 </p>
             </div>
 
-            <div v-if="isPort" class="grid gap-x-3 gap-y-5 sm:grid-cols-[1fr_8rem]">
+            <div v-if="hasHost" class="grid gap-x-3 gap-y-5" :class="{ 'sm:grid-cols-[1fr_8rem]': isPort }">
                 <div>
                     <label for="host" class="block text-sm font-medium">Host</label>
                     <input
                         id="host"
                         v-model="form.host"
                         type="text"
-                        placeholder="db.example.com"
+                        :placeholder="isPort ? 'db.example.com' : 'nas.example.com'"
                         autocomplete="off"
                         spellcheck="false"
                         :aria-invalid="form.errors.host ? 'true' : undefined"
@@ -212,7 +214,7 @@ function submit() {
                     </p>
                 </div>
 
-                <div>
+                <div v-if="isPort">
                     <label for="port" class="block text-sm font-medium">Port</label>
                     <input
                         id="port"
@@ -231,7 +233,7 @@ function submit() {
                     </p>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-1.5 sm:col-span-2">
+                <div v-if="isPort" class="flex flex-wrap items-center gap-1.5 sm:col-span-2">
                     <span class="mr-1 text-sm text-zinc-600 dark:text-zinc-400">Common:</span>
                     <button
                         v-for="common in commonPorts"

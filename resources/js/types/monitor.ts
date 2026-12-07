@@ -27,7 +27,7 @@ export type Monitor = {
     domain_error: string | null;
 };
 
-export type MonitorKind = 'http' | 'heartbeat' | 'port';
+export type MonitorKind = 'http' | 'heartbeat' | 'port' | 'ping';
 
 export type MonitorStatus = 'up' | 'down';
 

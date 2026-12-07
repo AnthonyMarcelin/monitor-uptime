@@ -5,5 +5,9 @@ export function monitorTarget(monitor: Monitor): string | null {
         return `${monitor.host}:${monitor.port}`;
     }
 
+    if (monitor.kind === 'ping') {
+        return monitor.host;
+    }
+
     return monitor.url;
 }

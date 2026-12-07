@@ -9,7 +9,7 @@ import { useNow } from '../../composables/useNow';
 import AppLayout from '../../layouts/AppLayout.vue';
 import { monitorTarget } from '../../lib/monitor';
 import { formatAgo, formatDateTime, formatDuration, formatInterval, formatUptime } from '../../lib/format';
-import type { Check, Incident, Latency, LatencyPeriod, Monitor, PeriodUptime } from '../../types/monitor';
+import type { Check, Incident, Latency, LatencyPeriod, Monitor, MonitorKind, PeriodUptime } from '../../types/monitor';
 
 defineOptions({ layout: AppLayout });
 
@@ -36,6 +36,13 @@ const periodLabels: Record<PeriodUptime['period'], string> = {
 
 const isHttp = computed(() => props.monitor.kind === 'http');
 const isHeartbeat = computed(() => props.monitor.kind === 'heartbeat');
+
+const kindLabels: Record<MonitorKind, string> = {
+    http: 'HTTP',
+    port: 'TCP port',
+    ping: 'Ping',
+    heartbeat: 'Heartbeat',
+};
 
 const usesHttps = computed(() => props.monitor.url?.startsWith('https://') ?? false);
 
@@ -190,12 +197,15 @@ function confirmDelete() {
                 >
                     {{ monitor.url }}
                 </a>
-                <span v-if="monitor.kind === 'port'" class="truncate font-mono text-[0.8125rem]">
+                <span
+                    v-if="monitor.kind === 'port' || monitor.kind === 'ping'"
+                    class="truncate font-mono text-[0.8125rem]"
+                >
                     {{ monitorTarget(monitor) }}
                 </span>
                 <span v-if="!isHeartbeat" aria-hidden="true">·</span>
                 <span v-if="!isHeartbeat">
-                    {{ isHttp ? 'HTTP' : 'TCP port' }}, {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
+                    {{ kindLabels[monitor.kind] }}, {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
                 </span>
                 <span v-else>
                     Heartbeat, expected {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
