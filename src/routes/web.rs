@@ -25,6 +25,7 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
+        route.post("/monitors/bulk", monitors::bulk);
         resource!(monitors);
         resource!(alert_contacts).except([Action::Show]);
         route.post("/alert-contacts/{alert_contact}/test", alert_contacts::send_test);

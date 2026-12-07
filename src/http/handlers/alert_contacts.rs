@@ -3,8 +3,8 @@ use laravel::model::{create, update};
 use laravel::notification;
 use laravel::prelude::*;
 use laravel::validation::{Rule, Rules, ValidatesRequest, invalid};
-use serde::Serialize;
 
+use crate::http::toast::Toast;
 use crate::models::{AlertContact, AlertKind, Monitor};
 use crate::notifications::{TestAlert, split_topic_url};
 
@@ -90,12 +90,6 @@ pub async fn destroy(alert_contact: AlertContact) -> laravel::Result<Redirect> {
     alert_contact.delete().await?;
 
     Ok(redirect!(index))
-}
-
-#[derive(Serialize)]
-struct Toast {
-    kind: &'static str,
-    message: String,
 }
 
 pub async fn send_test(alert_contact: AlertContact) -> laravel::Result<Redirect> {

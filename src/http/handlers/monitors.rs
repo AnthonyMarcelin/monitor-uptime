@@ -3,8 +3,10 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::http::handlers::heartbeats;
+use crate::http::toast::Toast;
 use crate::maintenance::maintenance_ends;
 use crate::models::{AlertContact, Check, DnsRecordType, Incident, Monitor, MonitorGroup, MonitorKind};
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
@@ -323,4 +325,90 @@ pub async fn destroy(monitor: Monitor) -> laravel::Result<Redirect> {
     monitor.delete().await?;
 
     Ok(redirect!(index))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum BulkAction {
+    Pause,
+    Resume,
+    Move,
+    Delete,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct BulkForm {
+    #[validate(required)]
+    action: BulkAction,
+
+    #[validate(required, each(exists(Monitor::id)), label = "monitors")]
+    monitor_ids: Vec<u64>,
+
+    #[validate(exists(MonitorGroup::id), label = "group")]
+    group_id: Option<u64>,
+}
+
+pub async fn bulk(Valid(form): Valid<BulkForm>) -> laravel::Result<Redirect> {
+    let ids = &form.monitor_ids;
+    let selected = || Monitor::query().filter(Monitor::id.is_in(ids));
+
+    let done = match form.action {
+        BulkAction::Pause => {
+            update!(selected() { paused: true }).await?;
+            "paused"
+        }
+        BulkAction::Resume => {
+            resume(ids, Timestamp::now()).await?;
+            "resumed"
+        }
+        BulkAction::Move => {
+            update!(selected() { group_id: form.group_id }).await?;
+            "moved"
+        }
+        BulkAction::Delete => {
+            selected().delete().await?;
+            "deleted"
+        }
+    };
+
+    let count = ids.len();
+    let noun = if count == 1 { "monitor" } else { "monitors" };
+    inertia::flash(
+        "toast",
+        Toast {
+            kind: "success",
+            message: format!("{count} {noun} {done}."),
+        },
+    )?;
+
+    Ok(Redirect::back())
+}
+
+async fn resume(ids: &[u64], now: Timestamp) -> laravel::Result<()> {
+    update!(
+        Monitor::query().filter(Monitor::id.is_in(ids) & Monitor::kind.ne(MonitorKind::Heartbeat) & Monitor::paused.eq(true)) {
+            paused: false,
+            failure_streak: 0,
+            next_check_at: None,
+        }
+    )
+    .await?;
+
+    let heartbeats = Monitor::query()
+        .filter(Monitor::id.is_in(ids) & Monitor::kind.eq(MonitorKind::Heartbeat) & Monitor::paused.eq(true))
+        .get()
+        .await?;
+
+    for mut heartbeat in heartbeats {
+        let deadline = heartbeat_deadline(heartbeat.interval_seconds, heartbeat.grace_seconds, now);
+        update!(heartbeat {
+            paused: false,
+            failure_streak: 0,
+            next_check_at: Some(deadline),
+        })
+        .await?;
+    }
+
+    Ok(())
 }
