@@ -1,7 +1,10 @@
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
+use hickory_resolver::TokioResolver;
+use hickory_resolver::proto::rr::RecordType;
 use laravel::http::client::{Client, Error, reqwest};
 use laravel::prelude::*;
 
@@ -9,7 +12,7 @@ use surge_ping::{Client as PingClient, Config as PingConfig, ICMP, PingIdentifie
 use tokio::net::{TcpStream, lookup_host};
 use tokio::time::timeout;
 
-use crate::models::Monitor;
+use crate::models::{DnsRecordType, Monitor};
 
 pub struct CheckResult {
     pub up: bool,
@@ -41,6 +44,7 @@ impl CheckResult {
 pub struct Checker {
     following: Client,
     not_following: Client,
+    resolver: Result<TokioResolver, String>,
 }
 
 impl Default for Checker {
@@ -50,6 +54,9 @@ impl Default for Checker {
             not_following: Client::new()
                 .user_agent("monitor-uptime")
                 .configure_transport(|transport| transport.redirect(reqwest::redirect::Policy::none())),
+            resolver: TokioResolver::builder_tokio()
+                .and_then(|builder| builder.build())
+                .map_err(|error| error.to_string()),
         }
     }
 }
@@ -108,6 +115,63 @@ impl Checker {
                 CheckResult::failed(format!("No reply from {host} within {} s", monitor.timeout_seconds))
             }
             Err(error) => CheckResult::failed(format!("Could not ping {host}: {error}")),
+        }
+    }
+
+    pub async fn check_dns(&self, monitor: &Monitor) -> CheckResult {
+        let (Some(host), Some(record_type)) = (monitor.host.as_deref(), monitor.dns_record_type) else {
+            return CheckResult::failed("The monitor has no host or record type".to_string());
+        };
+        let resolver = match &self.resolver {
+            Ok(resolver) => resolver,
+            Err(error) => return CheckResult::failed(format!("Could not read the DNS configuration: {error}")),
+        };
+
+        let wanted = dns_query_type(record_type);
+        let limit = Duration::from_secs(monitor.timeout_seconds.unsigned_abs().into());
+        let started = Instant::now();
+
+        let lookup = match timeout(limit, resolver.lookup(format!("{host}."), wanted)).await {
+            Ok(Ok(lookup)) => lookup,
+            Ok(Err(error)) if error.is_nx_domain() => {
+                return CheckResult::failed(format!("{host} does not exist"));
+            }
+            Ok(Err(error)) if error.is_no_records_found() => {
+                return CheckResult::failed(format!("{host} has no {wanted} record"));
+            }
+            Ok(Err(error)) => return CheckResult::failed(format!("Could not resolve {host}: {error}")),
+            Err(_elapsed) => return CheckResult::failed(format!("Timed out after {} s", monitor.timeout_seconds)),
+        };
+        let latency_ms = Some(i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX));
+
+        let found: BTreeSet<String> = lookup
+            .answers()
+            .iter()
+            .filter(|record| record.record_type() == wanted)
+            .map(|record| normalize_dns_value(record_type, &record.data.to_string()))
+            .collect();
+        let expected: BTreeSet<String> = monitor
+            .dns_expected
+            .as_deref()
+            .unwrap_or_default()
+            .lines()
+            .map(|value| normalize_dns_value(record_type, value))
+            .filter(|value| !value.is_empty())
+            .collect();
+
+        let error = if found.is_empty() {
+            Some(format!("{host} has no {wanted} record"))
+        } else if !expected.is_empty() && expected != found {
+            Some(format!("Expected {}, got {}", join(&expected), join(&found)))
+        } else {
+            None
+        };
+
+        CheckResult {
+            up: error.is_none(),
+            latency_ms,
+            error,
+            ..CheckResult::passed()
         }
     }
 
@@ -187,4 +251,30 @@ fn next_ping_identifier() -> PingIdentifier {
     static NEXT: AtomicU16 = AtomicU16::new(1);
 
     PingIdentifier(NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+fn dns_query_type(record_type: DnsRecordType) -> RecordType {
+    match record_type {
+        DnsRecordType::A => RecordType::A,
+        DnsRecordType::Aaaa => RecordType::AAAA,
+        DnsRecordType::Cname => RecordType::CNAME,
+        DnsRecordType::Mx => RecordType::MX,
+        DnsRecordType::Ns => RecordType::NS,
+        DnsRecordType::Txt => RecordType::TXT,
+    }
+}
+
+fn normalize_dns_value(record_type: DnsRecordType, value: &str) -> String {
+    let value = value.trim().trim_end_matches('.');
+
+    match record_type {
+        DnsRecordType::Txt => value.to_string(),
+        DnsRecordType::A | DnsRecordType::Aaaa | DnsRecordType::Cname | DnsRecordType::Mx | DnsRecordType::Ns => {
+            value.to_lowercase()
+        }
+    }
+}
+
+fn join(values: &BTreeSet<String>) -> String {
+    values.iter().map(String::as_str).collect::<Vec<_>>().join(", ")
 }

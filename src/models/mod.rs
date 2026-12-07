@@ -10,6 +10,6 @@ pub use alert_contact::{AlertContact, AlertKind};
 pub use check::Check;
 pub use incident::Incident;
 pub use maintenance_window::{MaintenanceKind, MaintenanceWindow};
-pub use monitor::{Monitor, MonitorKind, MonitorStatus};
+pub use monitor::{DnsRecordType, Monitor, MonitorKind, MonitorStatus};
 pub use status_page::StatusPage;
 pub use user::{User, UserFactory};

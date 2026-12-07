@@ -20,6 +20,18 @@ pub enum MonitorKind {
     Heartbeat,
     Port,
     Ping,
+    Dns,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum DnsRecordType {
+    A,
+    Aaaa,
+    Cname,
+    Mx,
+    Ns,
+    Txt,
 }
 
 #[model]
@@ -32,6 +44,8 @@ pub struct Monitor {
     pub heartbeat_token: Option<String>,
     pub host: Option<String>,
     pub port: Option<i32>,
+    pub dns_record_type: Option<DnsRecordType>,
+    pub dns_expected: Option<String>,
     #[default]
     pub grace_seconds: i32,
     #[default]
@@ -88,7 +102,7 @@ impl Monitor {
     pub fn target(&self) -> String {
         match (self.kind, &self.url, &self.host, self.port) {
             (MonitorKind::Port, _, Some(host), Some(port)) => format!("{host}:{port}"),
-            (MonitorKind::Ping, _, Some(host), _) => host.clone(),
+            (MonitorKind::Ping | MonitorKind::Dns, _, Some(host), _) => host.clone(),
             (_, Some(url), _, _) => url.clone(),
             _ => format!("The heartbeat of {}", self.name),
         }

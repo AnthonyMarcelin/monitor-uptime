@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 
 use crate::http::handlers::heartbeats;
 use crate::maintenance::maintenance_ends;
-use crate::models::{AlertContact, Check, Incident, Monitor, MonitorKind};
+use crate::models::{AlertContact, Check, DnsRecordType, Incident, Monitor, MonitorKind};
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
 use crate::monitor_rows::{ListFilters, Window, latest_incidents, monitor_rows, overview};
 use crate::monitor_state::heartbeat_deadline;
@@ -29,6 +29,7 @@ pub struct MonitorForm {
     #[validate(
         required_if(kind, "port"),
         required_if(kind, "ping"),
+        required_if(kind, "dns"),
         max_length(255),
         regex(r"\A[^\s/:]+\z"),
         label = "host"
@@ -38,6 +39,14 @@ pub struct MonitorForm {
     #[fill(skip)]
     #[validate(required_if(kind, "port"), min_value(1), max_value(65535), label = "port")]
     port: Option<i32>,
+
+    #[fill(skip)]
+    #[validate(required_if(kind, "dns"), label = "record type")]
+    dns_record_type: Option<DnsRecordType>,
+
+    #[fill(skip)]
+    #[validate(max_length(2000), label = "expected values")]
+    dns_expected: Option<String>,
 
     #[validate(required, min_value(30), max_value(86400), label = "check interval")]
     interval_seconds: i32,
@@ -96,14 +105,14 @@ impl MonitorForm {
     fn monitor_url(&self) -> Option<String> {
         match self.kind {
             MonitorKind::Http => self.url.clone(),
-            MonitorKind::Heartbeat | MonitorKind::Port | MonitorKind::Ping => None,
+            MonitorKind::Heartbeat | MonitorKind::Port | MonitorKind::Ping | MonitorKind::Dns => None,
         }
     }
 
     fn monitor_address(&self) -> (Option<String>, Option<i32>) {
         match self.kind {
             MonitorKind::Port => (self.clean_host(), self.port),
-            MonitorKind::Ping => (self.clean_host(), None),
+            MonitorKind::Ping | MonitorKind::Dns => (self.clean_host(), None),
             MonitorKind::Http | MonitorKind::Heartbeat => (None, None),
         }
     }
@@ -112,16 +121,38 @@ impl MonitorForm {
         self.host.as_deref().map(|host| host.trim().to_lowercase())
     }
 
+    fn monitor_dns(&self) -> (Option<DnsRecordType>, Option<String>) {
+        match self.kind {
+            MonitorKind::Dns => {
+                let expected = self
+                    .dns_expected
+                    .as_deref()
+                    .unwrap_or_default()
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+
+                (
+                    self.dns_record_type,
+                    Some(expected).filter(|expected| !expected.is_empty()),
+                )
+            }
+            MonitorKind::Http | MonitorKind::Heartbeat | MonitorKind::Port | MonitorKind::Ping => (None, None),
+        }
+    }
+
     fn first_check_at(&self, now: Timestamp) -> Option<Timestamp> {
         match self.kind {
-            MonitorKind::Http | MonitorKind::Port | MonitorKind::Ping => None,
+            MonitorKind::Http | MonitorKind::Port | MonitorKind::Ping | MonitorKind::Dns => None,
             MonitorKind::Heartbeat => Some(heartbeat_deadline(self.interval_seconds, self.grace_seconds, now)),
         }
     }
 
     fn new_token(&self, current: Option<String>) -> Option<String> {
         match self.kind {
-            MonitorKind::Http | MonitorKind::Port | MonitorKind::Ping => current,
+            MonitorKind::Http | MonitorKind::Port | MonitorKind::Ping | MonitorKind::Dns => current,
             MonitorKind::Heartbeat => current.or_else(|| Some(str::random(32))),
         }
     }
@@ -191,10 +222,13 @@ pub async fn create() -> laravel::Result<Page> {
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
     let (host, port) = form.monitor_address();
+    let (dns_record_type, dns_expected) = form.monitor_dns();
     let monitor = create!(Monitor {
         url: form.monitor_url(),
         host: host,
         port: port,
+        dns_record_type: dns_record_type,
+        dns_expected: dns_expected,
         heartbeat_token: form.new_token(None),
         next_check_at: form.first_check_at(Timestamp::now()),
         ..&form
@@ -236,11 +270,14 @@ pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> la
     let heartbeat_token = form.new_token(monitor.heartbeat_token.clone());
 
     let (host, port) = form.monitor_address();
+    let (dns_record_type, dns_expected) = form.monitor_dns();
 
     update!(monitor {
         url: url,
         host: host,
         port: port,
+        dns_record_type: dns_record_type,
+        dns_expected: dns_expected,
         heartbeat_token: heartbeat_token,
         next_check_at: next_check_at,
         ..&form
