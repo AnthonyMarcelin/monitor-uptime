@@ -34,6 +34,7 @@ fn days_left_rounds_down() {
 fn headlines_read_naturally() {
     let reminder = |kind, days_left| ExpiryReminder {
         monitor_name: "Shop".to_string(),
+        monitor_url: "https://shop.example.com".to_string(),
         link: "http://localhost:8000/monitors/1".to_string(),
         kind,
         expires_at: Timestamp::now(),

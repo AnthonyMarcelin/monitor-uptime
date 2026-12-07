@@ -10,6 +10,10 @@ use crate::models::Monitor;
 pub enum AlertKind {
     Email,
     Ntfy,
+    Slack,
+    Discord,
+    Telegram,
+    Webhook,
 }
 
 #[model]

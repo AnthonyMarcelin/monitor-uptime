@@ -1,11 +1,17 @@
 use laravel::mail::{Address, Mailable};
 use laravel::notification;
-use laravel::notification::{Receives, ReceivesMail};
+use laravel::notification::{Receives, ReceivesMail, ReceivesSlack};
+use laravel::slack::{Message, Route};
 use laravel::time::Timestamp;
 
 use crate::mail::{MonitorDownEmail, MonitorUpEmail, TestAlertEmail};
 use crate::models::{AlertContact, AlertKind, Monitor};
-use crate::notifications::{Ntfy, NtfyMessage};
+use crate::notifications::formats::AlertText;
+use crate::notifications::{
+    Hook, HookMessage, HookRoute, Ntfy, NtfyMessage, WebhookEvent, WebhookMonitor, WebhookPayload,
+};
+
+const TEST_TITLE: &str = "Test alert from monitor-uptime";
 
 pub struct MonitorDown {
     pub monitor_name: String,
@@ -29,7 +35,7 @@ impl MonitorDown {
             monitor_name: self.monitor_name.clone(),
             monitor_url: self.monitor_url.clone(),
             link: self.link.clone(),
-            cause: self.cause.clone().unwrap_or_else(|| "Unknown cause".to_string()),
+            cause: self.body().to_string(),
             started_at: self.started_at.strftime("%Y-%m-%d %H:%M UTC").to_string(),
         }
     }
@@ -37,12 +43,40 @@ impl MonitorDown {
     #[via(Ntfy)]
     fn ntfy(&self, _contact: &AlertContact) -> NtfyMessage {
         NtfyMessage {
-            title: format!("{} is down", self.monitor_name),
-            message: self.cause.clone().unwrap_or_else(|| "Unknown cause".to_string()),
+            title: self.title(),
+            message: self.body().to_string(),
             priority: 5,
             tags: vec!["red_circle".to_string()],
             click: Some(self.link.clone()),
         }
+    }
+
+    fn slack(&self, _contact: &AlertContact) -> Message {
+        self.text().slack()
+    }
+
+    #[via(Hook)]
+    fn hook(&self, _contact: &AlertContact) -> HookMessage {
+        self.text().hook(WebhookPayload {
+            monitor: Some(WebhookMonitor::new(&self.monitor_name, &self.monitor_url, &self.link)),
+            cause: self.cause.clone(),
+            started_at: Some(self.started_at),
+            ..WebhookPayload::new(WebhookEvent::Down, self.title())
+        })
+    }
+}
+
+impl MonitorDown {
+    fn title(&self) -> String {
+        format!("{} is down", self.monitor_name)
+    }
+
+    fn body(&self) -> &str {
+        self.cause.as_deref().unwrap_or("Unknown cause")
+    }
+
+    fn text(&self) -> AlertText {
+        AlertText::new("🔴", self.title(), self.body(), Some(&self.link))
     }
 }
 
@@ -60,12 +94,39 @@ impl MonitorUp {
     #[via(Ntfy)]
     fn ntfy(&self, _contact: &AlertContact) -> NtfyMessage {
         NtfyMessage {
-            title: format!("{} is back up", self.monitor_name),
-            message: format!("Down for {}", human_duration(self.downtime_seconds)),
+            title: self.title(),
+            message: self.body(),
             priority: 3,
             tags: vec!["green_circle".to_string()],
             click: Some(self.link.clone()),
         }
+    }
+
+    fn slack(&self, _contact: &AlertContact) -> Message {
+        self.text().slack()
+    }
+
+    #[via(Hook)]
+    fn hook(&self, _contact: &AlertContact) -> HookMessage {
+        self.text().hook(WebhookPayload {
+            monitor: Some(WebhookMonitor::new(&self.monitor_name, &self.monitor_url, &self.link)),
+            downtime_seconds: Some(self.downtime_seconds),
+            ..WebhookPayload::new(WebhookEvent::Up, self.title())
+        })
+    }
+}
+
+impl MonitorUp {
+    fn title(&self) -> String {
+        format!("{} is back up", self.monitor_name)
+    }
+
+    fn body(&self) -> String {
+        format!("Down for {}", human_duration(self.downtime_seconds))
+    }
+
+    fn text(&self) -> AlertText {
+        AlertText::new("🟢", self.title(), &self.body(), Some(&self.link))
     }
 }
 
@@ -82,13 +143,30 @@ impl TestAlert {
     #[via(Ntfy)]
     fn ntfy(&self, contact: &AlertContact) -> NtfyMessage {
         NtfyMessage {
-            title: "Test alert from monitor-uptime".to_string(),
-            message: format!("Alerts for {} arrive here.", contact.name),
+            title: TEST_TITLE.to_string(),
+            message: test_body(contact),
             priority: 3,
             tags: vec!["white_check_mark".to_string()],
             click: None,
         }
     }
+
+    fn slack(&self, contact: &AlertContact) -> Message {
+        test_text(contact).slack()
+    }
+
+    #[via(Hook)]
+    fn hook(&self, contact: &AlertContact) -> HookMessage {
+        test_text(contact).hook(WebhookPayload::new(WebhookEvent::Test, test_body(contact)))
+    }
+}
+
+fn test_body(contact: &AlertContact) -> String {
+    format!("Alerts for {} arrive here.", contact.name)
+}
+
+fn test_text(contact: &AlertContact) -> AlertText {
+    AlertText::new("✅", TEST_TITLE.to_string(), &test_body(contact), None)
 }
 
 impl ReceivesMail for AlertContact {
@@ -100,6 +178,25 @@ impl ReceivesMail for AlertContact {
 impl Receives<Ntfy> for AlertContact {
     fn route(&self) -> Option<String> {
         (self.kind == AlertKind::Ntfy).then(|| self.target.clone())
+    }
+}
+
+impl ReceivesSlack for AlertContact {
+    fn slack_route(&self) -> Option<Route> {
+        (self.kind == AlertKind::Slack).then(|| Route::webhook(&self.target))
+    }
+}
+
+impl Receives<Hook> for AlertContact {
+    fn route(&self) -> Option<HookRoute> {
+        let target = self.target.clone();
+
+        match self.kind {
+            AlertKind::Discord => Some(HookRoute::Discord(target)),
+            AlertKind::Telegram => Some(HookRoute::Telegram(target)),
+            AlertKind::Webhook => Some(HookRoute::Webhook(target)),
+            _ => None,
+        }
     }
 }
 

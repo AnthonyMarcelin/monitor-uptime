@@ -6,7 +6,11 @@ use laravel::time::Timestamp;
 use crate::http::handlers::monitors;
 use crate::mail::ExpiryReminderEmail;
 use crate::models::{AlertContact, Monitor};
-use crate::notifications::{Ntfy, NtfyMessage, alert_monitor_contacts};
+use crate::notifications::formats::AlertText;
+use crate::notifications::{
+    Hook, HookMessage, Ntfy, NtfyMessage, WebhookEvent, WebhookMonitor, WebhookPayload, alert_monitor_contacts,
+};
+use laravel::slack::Message;
 
 pub const REMINDER_DAYS: [i16; 5] = [30, 14, 7, 1, 0];
 
@@ -54,6 +58,7 @@ impl ExpiryKind {
 
 pub struct ExpiryReminder {
     pub monitor_name: String,
+    pub monitor_url: String,
     pub link: String,
     pub kind: ExpiryKind,
     pub expires_at: Timestamp,
@@ -75,6 +80,18 @@ impl ExpiryReminder {
     fn date(&self) -> String {
         self.expires_at.strftime("%Y-%m-%d %H:%M UTC").to_string()
     }
+
+    fn title(&self) -> String {
+        format!("{}: {}", self.monitor_name, self.headline())
+    }
+
+    fn body(&self) -> String {
+        format!("Expiry date: {}", self.date())
+    }
+
+    fn text(&self) -> AlertText {
+        AlertText::new("⚠️", self.title(), &self.body(), Some(&self.link))
+    }
 }
 
 #[notification]
@@ -91,12 +108,30 @@ impl ExpiryReminder {
     #[via(Ntfy)]
     fn ntfy(&self, _contact: &AlertContact) -> NtfyMessage {
         NtfyMessage {
-            title: format!("{}: {}", self.monitor_name, self.headline()),
-            message: format!("Expiry date: {}", self.date()),
+            title: self.title(),
+            message: self.body(),
             priority: if self.days_left <= 7 { 4 } else { 3 },
             tags: vec!["warning".to_string()],
             click: Some(self.link.clone()),
         }
+    }
+
+    fn slack(&self, _contact: &AlertContact) -> Message {
+        self.text().slack()
+    }
+
+    #[via(Hook)]
+    fn hook(&self, _contact: &AlertContact) -> HookMessage {
+        let event = match self.kind {
+            ExpiryKind::Ssl => WebhookEvent::SslExpiry,
+            ExpiryKind::Domain => WebhookEvent::DomainExpiry,
+        };
+
+        self.text().hook(WebhookPayload {
+            monitor: Some(WebhookMonitor::new(&self.monitor_name, &self.monitor_url, &self.link)),
+            expires_at: Some(self.expires_at),
+            ..WebhookPayload::new(event, self.title())
+        })
     }
 }
 
@@ -116,6 +151,7 @@ pub async fn remind(
                 monitor,
                 ExpiryReminder {
                     monitor_name: monitor.name.clone(),
+                    monitor_url: monitor.target(),
                     link: route!(monitors::show, monitor.id)?,
                     kind,
                     expires_at,
