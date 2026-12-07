@@ -5,12 +5,14 @@ import MonitorForm from '../../components/MonitorForm.vue';
 import AppLayout from '../../layouts/AppLayout.vue';
 import type { AlertContact } from '../../types/alert-contact';
 import type { Monitor } from '../../types/monitor';
+import type { MonitorGroup } from '../../types/monitor-group';
 
 defineOptions({ layout: AppLayout });
 
 defineProps<{
     monitor: Monitor;
     contacts: AlertContact[];
+    groups: MonitorGroup[];
     alert_contact_ids: number[];
 }>();
 </script>
@@ -28,5 +30,11 @@ defineProps<{
     <h1 class="mt-2 text-2xl font-semibold tracking-tight">Edit monitor</h1>
     <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{{ monitor.name }}</p>
 
-    <MonitorForm class="mt-6" :monitor="monitor" :contacts="contacts" :alert-contact-ids="alert_contact_ids" />
+    <MonitorForm
+        class="mt-6"
+        :monitor="monitor"
+        :contacts="contacts"
+        :groups="groups"
+        :alert-contact-ids="alert_contact_ids"
+    />
 </template>

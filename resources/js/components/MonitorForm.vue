@@ -5,15 +5,18 @@ import { computed } from 'vue';
 import type { AlertContact } from '../types/alert-contact';
 import { dnsRecordLabels } from '../lib/monitor';
 import type { DnsRecordType, Monitor, MonitorKind } from '../types/monitor';
+import type { MonitorGroup } from '../types/monitor-group';
 
 const props = defineProps<{
     monitor?: Monitor;
     contacts: AlertContact[];
+    groups: MonitorGroup[];
     alertContactIds?: number[];
 }>();
 
 const form = useForm({
     name: props.monitor?.name ?? '',
+    group_id: props.monitor?.group_id ?? (null as number | null),
     kind: props.monitor?.kind ?? ('http' as MonitorKind),
     url: props.monitor?.url ?? '',
     host: props.monitor?.host ?? '',
@@ -189,6 +192,32 @@ function submit() {
                 />
                 <p v-if="form.errors.name" id="name-error" class="mt-2 text-sm text-red-700 dark:text-red-400">
                     {{ form.errors.name }}
+                </p>
+            </div>
+
+            <div v-if="groups.length > 0">
+                <div class="flex items-baseline justify-between gap-3">
+                    <label for="group_id" class="block text-sm font-medium">Group</label>
+                    <Link
+                        href="/monitor-groups"
+                        class="text-sm text-zinc-600 hover:text-zinc-900 hover:underline dark:text-zinc-400 dark:hover:text-zinc-100"
+                    >
+                        Manage groups
+                    </Link>
+                </div>
+                <select
+                    id="group_id"
+                    v-model="form.group_id"
+                    :aria-invalid="form.errors.group_id ? 'true' : undefined"
+                    aria-describedby="group_id-error"
+                    class="field"
+                    :class="{ 'field-invalid': form.errors.group_id }"
+                >
+                    <option :value="null">No group</option>
+                    <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
+                </select>
+                <p v-if="form.errors.group_id" id="group_id-error" class="mt-2 text-sm text-red-700 dark:text-red-400">
+                    {{ form.errors.group_id }}
                 </p>
             </div>
 

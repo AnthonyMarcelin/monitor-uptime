@@ -63,6 +63,17 @@ onUnmounted(() => {
                         Monitors
                     </Link>
                     <Link
+                        href="/monitor-groups"
+                        class="focus-ring rounded-sm transition-colors duration-150"
+                        :class="
+                            $page.url.startsWith('/monitor-groups')
+                                ? 'font-medium text-zinc-900 dark:text-zinc-100'
+                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                        "
+                    >
+                        Groups
+                    </Link>
+                    <Link
                         href="/alert-contacts"
                         class="focus-ring rounded-sm transition-colors duration-150"
                         :class="

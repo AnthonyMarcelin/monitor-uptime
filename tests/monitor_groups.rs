@@ -68,6 +68,7 @@ async fn the_index_lists_groups_with_their_monitor_count(app: Application) -> la
         .await
         .assert_ok()
         .assert_inertia()
+        .component("monitor-groups/Index")
         .has_count("groups", 2)
         .equals("groups.0.name", "Client Dupont")
         .equals("groups.0.monitors_count", 2)

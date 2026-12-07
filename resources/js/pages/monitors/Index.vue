@@ -10,6 +10,7 @@ import AppLayout from '../../layouts/AppLayout.vue';
 import { formatDateTime, formatDuration, formatInterval, formatUptime } from '../../lib/format';
 import { monitorTarget } from '../../lib/monitor';
 import type { LatestIncident, ListFilters, MonitorRow, Overview, Period } from '../../types/monitor';
+import type { MonitorGroup } from '../../types/monitor-group';
 
 defineOptions({ layout: AppLayout });
 
@@ -17,6 +18,7 @@ const props = defineProps<{
     monitors: MonitorRow[];
     overview: Overview;
     latest_incidents: LatestIncident[];
+    groups: MonitorGroup[];
     filters: ListFilters;
 }>();
 
@@ -27,6 +29,13 @@ const now = useNow(30_000);
 type State = 'down' | 'unknown' | 'up' | 'paused';
 type Filter = 'all' | State;
 type Sort = 'down_first' | 'name' | 'uptime';
+type GroupFilter = 'all' | 'none' | number;
+
+type Section = {
+    key: string;
+    title: string | null;
+    monitors: MonitorRow[];
+};
 
 const stateOrder: Record<State, number> = { down: 0, unknown: 1, up: 2, paused: 3 };
 
@@ -41,6 +50,7 @@ function stateOf(monitor: MonitorRow): State {
 const search = ref('');
 const filter = ref<Filter>('all');
 const sort = ref<Sort>('down_first');
+const groupFilter = ref<GroupFilter>('all');
 
 const counts = computed(() => {
     const result: Record<State, number> = { down: 0, unknown: 0, up: 0, paused: 0 };
@@ -60,8 +70,11 @@ const visibleMonitors = computed(() => {
             monitor.name.toLowerCase().includes(query) ||
             (monitorTarget(monitor)?.toLowerCase().includes(query) ?? false);
         const matchesFilter = filter.value === 'all' || stateOf(monitor) === filter.value;
+        const matchesGroup =
+            groupFilter.value === 'all' ||
+            (groupFilter.value === 'none' ? monitor.group_id === null : monitor.group_id === groupFilter.value);
 
-        return matchesSearch && matchesFilter;
+        return matchesSearch && matchesFilter && matchesGroup;
     });
 
     return matching.toSorted((a, b) => {
@@ -83,6 +96,25 @@ const visibleMonitors = computed(() => {
 
         return a.name.localeCompare(b.name);
     });
+});
+
+const sections = computed<Section[]>(() => {
+    if (groupFilter.value !== 'all' || props.groups.length === 0) {
+        return [{ key: 'all', title: null, monitors: visibleMonitors.value }];
+    }
+
+    const grouped: Section[] = props.groups.map((group) => ({
+        key: `group-${group.id}`,
+        title: group.name,
+        monitors: visibleMonitors.value.filter((monitor) => monitor.group_id === group.id),
+    }));
+    grouped.push({
+        key: 'none',
+        title: 'No group',
+        monitors: visibleMonitors.value.filter((monitor) => monitor.group_id === null),
+    });
+
+    return grouped.filter((section) => section.monitors.length > 0);
 });
 
 const period = ref<Period>(props.filters.period);
@@ -243,8 +275,10 @@ function confirmDelete(id: number) {
         </section>
     </aside>
 
-    <div v-if="monitors.length > 0" class="mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-600 tabular-nums dark:text-zinc-400">
+    <div v-if="monitors.length > 0" class="mt-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <p
+            class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm whitespace-nowrap text-zinc-600 tabular-nums dark:text-zinc-400"
+        >
             <span class="flex items-center gap-1.5">
                 <span class="size-2 rounded-full bg-emerald-500" aria-hidden="true" />{{ counts.up }} up
             </span>
@@ -262,7 +296,7 @@ function confirmDelete(id: number) {
             </span>
         </p>
 
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap xl:flex-nowrap">
             <label for="search" class="sr-only">Search monitors</label>
             <input
                 id="search"
@@ -281,6 +315,15 @@ function confirmDelete(id: number) {
                 <option value="paused">Paused</option>
                 <option value="unknown">Not checked</option>
             </select>
+
+            <template v-if="groups.length > 0">
+                <label for="group" class="sr-only">Filter by group</label>
+                <select id="group" v-model="groupFilter" class="field mt-0 h-9 sm:w-40">
+                    <option value="all">All groups</option>
+                    <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
+                    <option value="none">No group</option>
+                </select>
+            </template>
 
             <label for="sort" class="sr-only">Sort by</label>
             <select id="sort" v-model="sort" class="field mt-0 h-9 sm:w-40">
@@ -341,9 +384,18 @@ function confirmDelete(id: number) {
                     </th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody v-for="section in sections" :key="section.key">
                 <tr
-                    v-for="monitor in visibleMonitors"
+                    v-if="section.title"
+                    class="border-t border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-900/60"
+                >
+                    <th scope="colgroup" colspan="5" class="px-4 pt-4 pb-2 text-left text-sm font-semibold">
+                        {{ section.title }}
+                        <span class="ml-1.5 font-normal text-zinc-500 tabular-nums">{{ section.monitors.length }}</span>
+                    </th>
+                </tr>
+                <tr
+                    v-for="monitor in section.monitors"
                     :key="monitor.id"
                     class="border-t border-zinc-200 transition-colors duration-150 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
                 >

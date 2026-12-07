@@ -1,6 +1,7 @@
 export type Monitor = {
     id: number;
     name: string;
+    group_id: number | null;
     kind: MonitorKind;
     url: string | null;
     heartbeat_token: string | null;

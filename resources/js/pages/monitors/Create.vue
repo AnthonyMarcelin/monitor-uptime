@@ -4,10 +4,11 @@ import { Head, Link } from '@inertiajs/vue3';
 import MonitorForm from '../../components/MonitorForm.vue';
 import AppLayout from '../../layouts/AppLayout.vue';
 import type { AlertContact } from '../../types/alert-contact';
+import type { MonitorGroup } from '../../types/monitor-group';
 
 defineOptions({ layout: AppLayout });
 
-defineProps<{ contacts: AlertContact[] }>();
+defineProps<{ contacts: AlertContact[]; groups: MonitorGroup[] }>();
 </script>
 
 <template>
@@ -22,5 +23,5 @@ defineProps<{ contacts: AlertContact[] }>();
 
     <h1 class="mt-2 text-2xl font-semibold tracking-tight">Add monitor</h1>
 
-    <MonitorForm class="mt-6" :contacts="contacts" />
+    <MonitorForm class="mt-6" :contacts="contacts" :groups="groups" />
 </template>
