@@ -1,9 +1,9 @@
-use laravel::model::{BelongsToMany, HasMany, model};
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{AlertContact, Incident, MaintenanceWindow, StatusPage};
+use crate::models::{AlertContact, Incident, MaintenanceWindow, MonitorGroup, StatusPage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -38,6 +38,7 @@ pub enum DnsRecordType {
 pub struct Monitor {
     pub id: u64,
     pub name: String,
+    pub group_id: Option<u64>,
     #[default]
     pub kind: MonitorKind,
     pub url: Option<String>,
@@ -84,6 +85,9 @@ pub struct Monitor {
     pub domain_reminded_days: Option<i16>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub group: BelongsTo<Option<MonitorGroup>>,
 
     #[has_many]
     pub incidents: HasMany<Incident>,

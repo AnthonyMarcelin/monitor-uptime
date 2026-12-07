@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 
 use crate::http::handlers::heartbeats;
 use crate::maintenance::maintenance_ends;
-use crate::models::{AlertContact, Check, DnsRecordType, Incident, Monitor, MonitorKind};
+use crate::models::{AlertContact, Check, DnsRecordType, Incident, Monitor, MonitorGroup, MonitorKind};
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
 use crate::monitor_rows::{ListFilters, Window, latest_incidents, monitor_rows, overview};
 use crate::monitor_state::heartbeat_deadline;
@@ -16,6 +16,9 @@ use crate::monitor_state::heartbeat_deadline;
 pub struct MonitorForm {
     #[validate(required, max_length(255))]
     name: String,
+
+    #[validate(exists(MonitorGroup::id), label = "group")]
+    group_id: Option<u64>,
 
     #[validate(required, label = "type")]
     kind: MonitorKind,
@@ -165,10 +168,11 @@ pub async fn index(Query(filters): Query<ListFilters>) -> laravel::Result<Page> 
     let monitors = monitor_rows(&window, now).await?;
     let overview = overview(&monitors);
     let latest_incidents = latest_incidents(8).await?;
+    let groups = all_groups().await?;
 
     Ok(inertia::render(
         "monitors/Index",
-        props! { monitors, overview, latest_incidents, filters },
+        props! { monitors, overview, latest_incidents, groups, filters },
     ))
 }
 
@@ -214,10 +218,15 @@ async fn all_contacts() -> laravel::Result<Vec<AlertContact>> {
     AlertContact::query().order_by(AlertContact::name).get().await
 }
 
+async fn all_groups() -> laravel::Result<Vec<MonitorGroup>> {
+    MonitorGroup::query().order_by(MonitorGroup::name).get().await
+}
+
 pub async fn create() -> laravel::Result<Page> {
     let contacts = all_contacts().await?;
+    let groups = all_groups().await?;
 
-    Ok(inertia::render("monitors/Create", props! { contacts }))
+    Ok(inertia::render("monitors/Create", props! { contacts, groups }))
 }
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
@@ -241,6 +250,7 @@ pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect>
 
 pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
     let contacts = all_contacts().await?;
+    let groups = all_groups().await?;
     let alert_contact_ids: Vec<u64> = monitor
         .alert_contacts()
         .get()
@@ -251,7 +261,7 @@ pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "monitors/Edit",
-        props! { monitor, contacts, alert_contact_ids },
+        props! { monitor, contacts, groups, alert_contact_ids },
     ))
 }
 
