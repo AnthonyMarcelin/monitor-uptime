@@ -6,6 +6,8 @@ export type Monitor = {
     heartbeat_token: string | null;
     host: string | null;
     port: number | null;
+    dns_record_type: DnsRecordType | null;
+    dns_expected: string | null;
     grace_seconds: number;
     interval_seconds: number;
     timeout_seconds: number;
@@ -27,7 +29,9 @@ export type Monitor = {
     domain_error: string | null;
 };
 
-export type MonitorKind = 'http' | 'heartbeat' | 'port' | 'ping';
+export type MonitorKind = 'http' | 'heartbeat' | 'port' | 'ping' | 'dns';
+
+export type DnsRecordType = 'a' | 'aaaa' | 'cname' | 'mx' | 'ns' | 'txt';
 
 export type MonitorStatus = 'up' | 'down';
 

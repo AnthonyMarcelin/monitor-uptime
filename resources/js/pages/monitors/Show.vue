@@ -7,7 +7,7 @@ import LatencyChart from '../../components/LatencyChart.vue';
 import MonitorStatus from '../../components/MonitorStatus.vue';
 import { useNow } from '../../composables/useNow';
 import AppLayout from '../../layouts/AppLayout.vue';
-import { monitorTarget } from '../../lib/monitor';
+import { dnsRecordLabels, monitorTarget } from '../../lib/monitor';
 import { formatAgo, formatDateTime, formatDuration, formatInterval, formatUptime } from '../../lib/format';
 import type { Check, Incident, Latency, LatencyPeriod, Monitor, MonitorKind, PeriodUptime } from '../../types/monitor';
 
@@ -42,7 +42,16 @@ const kindLabels: Record<MonitorKind, string> = {
     port: 'TCP port',
     ping: 'Ping',
     heartbeat: 'Heartbeat',
+    dns: 'DNS',
 };
+
+const kindLabel = computed(() =>
+    props.monitor.kind === 'dns' && props.monitor.dns_record_type
+        ? `DNS ${dnsRecordLabels[props.monitor.dns_record_type]}`
+        : kindLabels[props.monitor.kind],
+);
+
+const dnsExpected = computed(() => props.monitor.dns_expected?.split('\n') ?? []);
 
 const usesHttps = computed(() => props.monitor.url?.startsWith('https://') ?? false);
 
@@ -198,14 +207,14 @@ function confirmDelete() {
                     {{ monitor.url }}
                 </a>
                 <span
-                    v-if="monitor.kind === 'port' || monitor.kind === 'ping'"
+                    v-if="monitor.kind === 'port' || monitor.kind === 'ping' || monitor.kind === 'dns'"
                     class="truncate font-mono text-[0.8125rem]"
                 >
                     {{ monitorTarget(monitor) }}
                 </span>
                 <span v-if="!isHeartbeat" aria-hidden="true">·</span>
                 <span v-if="!isHeartbeat">
-                    {{ kindLabels[monitor.kind] }}, {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
+                    {{ kindLabel }}, {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
                 </span>
                 <span v-else>
                     Heartbeat, expected {{ formatInterval(monitor.interval_seconds).toLowerCase() }}
@@ -324,6 +333,29 @@ function confirmDelete() {
             aria-live="polite"
         >
             {{ copyAnnouncement }}
+        </p>
+    </section>
+
+    <section
+        v-if="monitor.kind === 'dns' && monitor.dns_record_type"
+        aria-labelledby="dns-expected-title"
+        class="mt-6 rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900"
+    >
+        <h2 id="dns-expected-title" class="text-base font-semibold">
+            Expected {{ dnsRecordLabels[monitor.dns_record_type] }} records
+        </h2>
+        <ul v-if="dnsExpected.length > 0" class="mt-2 space-y-1">
+            <li
+                v-for="value in dnsExpected"
+                :key="value"
+                class="truncate font-mono text-[0.8125rem] text-zinc-700 dark:text-zinc-300"
+            >
+                {{ value }}
+            </li>
+        </ul>
+        <p v-else class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Any value counts as up. The monitor only goes down when {{ monitor.host }} has no
+            {{ dnsRecordLabels[monitor.dns_record_type] }} record.
         </p>
     </section>
 

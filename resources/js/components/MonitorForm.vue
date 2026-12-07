@@ -3,7 +3,8 @@ import { Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 import type { AlertContact } from '../types/alert-contact';
-import type { Monitor, MonitorKind } from '../types/monitor';
+import { dnsRecordLabels } from '../lib/monitor';
+import type { DnsRecordType, Monitor, MonitorKind } from '../types/monitor';
 
 const props = defineProps<{
     monitor?: Monitor;
@@ -17,6 +18,8 @@ const form = useForm({
     url: props.monitor?.url ?? '',
     host: props.monitor?.host ?? '',
     port: props.monitor?.port ?? ('' as number | ''),
+    dns_record_type: props.monitor?.dns_record_type ?? ('a' as DnsRecordType),
+    dns_expected: props.monitor?.dns_expected ?? '',
     interval_seconds: props.monitor?.interval_seconds ?? 300,
     grace_seconds: props.monitor?.grace_seconds ?? 300,
     timeout_seconds: props.monitor?.timeout_seconds ?? 30,
@@ -41,12 +44,31 @@ const kinds: { value: MonitorKind; label: string; description: string }[] = [
     { value: 'http', label: 'HTTP(S)', description: 'We request a URL and check the response.' },
     { value: 'port', label: 'Port', description: 'We open a TCP connection to a host.' },
     { value: 'ping', label: 'Ping', description: 'We send an ICMP echo and wait for the reply.' },
+    { value: 'dns', label: 'DNS', description: 'We query a DNS record and compare the answer.' },
     { value: 'heartbeat', label: 'Heartbeat', description: 'Your cron job pings us. Silence means down.' },
 ];
 
 const isHttp = computed(() => form.kind === 'http');
 const isPort = computed(() => form.kind === 'port');
-const hasHost = computed(() => form.kind === 'port' || form.kind === 'ping');
+const isDns = computed(() => form.kind === 'dns');
+const hasHost = computed(() => form.kind === 'port' || form.kind === 'ping' || form.kind === 'dns');
+
+const hostPlaceholders: Partial<Record<MonitorKind, string>> = {
+    port: 'db.example.com',
+    ping: 'nas.example.com',
+    dns: 'example.com',
+};
+
+const dnsPlaceholders: Record<DnsRecordType, string> = {
+    a: '93.184.216.34',
+    aaaa: '2606:2800:220:1:248:1893:25c8:1946',
+    cname: 'example.netlify.app',
+    mx: '10 mail.example.com\n20 backup.example.com',
+    ns: 'ns1.example.com\nns2.example.com',
+    txt: 'v=spf1 include:_spf.example.com ~all',
+};
+
+const dnsPlaceholder = computed(() => dnsPlaceholders[form.dns_record_type]);
 const isHeartbeat = computed(() => form.kind === 'heartbeat');
 
 const commonPorts = [
@@ -195,7 +217,7 @@ function submit() {
                         id="host"
                         v-model="form.host"
                         type="text"
-                        :placeholder="isPort ? 'db.example.com' : 'nas.example.com'"
+                        :placeholder="hostPlaceholders[form.kind]"
                         autocomplete="off"
                         spellcheck="false"
                         :aria-invalid="form.errors.host ? 'true' : undefined"
@@ -210,7 +232,12 @@ function submit() {
                             form.errors.host ? 'text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400'
                         "
                     >
-                        {{ form.errors.host ?? 'A domain name or an IP address, without https://.' }}
+                        {{
+                            form.errors.host ??
+                            (isDns
+                                ? 'The domain to query, without https://.'
+                                : 'A domain name or an IP address, without https://.')
+                        }}
                     </p>
                 </div>
 
@@ -250,6 +277,63 @@ function submit() {
                         {{ common.label }} <span class="font-mono text-zinc-500 tabular-nums">{{ common.port }}</span>
                     </button>
                 </div>
+            </div>
+
+            <fieldset v-if="isDns">
+                <legend class="block text-sm font-medium">Record type</legend>
+                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                    <label
+                        v-for="(label, value) in dnsRecordLabels"
+                        :key="value"
+                        class="btn btn-small btn-secondary min-w-14 cursor-pointer font-mono has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-emerald-600"
+                        :class="{
+                            'border-emerald-600 bg-emerald-50/60 dark:border-emerald-500 dark:bg-emerald-950/30':
+                                form.dns_record_type === value,
+                        }"
+                    >
+                        <input
+                            v-model="form.dns_record_type"
+                            type="radio"
+                            name="dns_record_type"
+                            :value="value"
+                            class="sr-only"
+                        />
+                        {{ label }}
+                    </label>
+                </div>
+                <p v-if="form.errors.dns_record_type" class="mt-2 text-sm text-red-700 dark:text-red-400">
+                    {{ form.errors.dns_record_type }}
+                </p>
+            </fieldset>
+
+            <div v-if="isDns">
+                <label for="dns_expected" class="block text-sm font-medium">
+                    Expected values <span class="font-normal text-zinc-500">(optional)</span>
+                </label>
+                <textarea
+                    id="dns_expected"
+                    v-model="form.dns_expected"
+                    rows="3"
+                    :placeholder="dnsPlaceholder"
+                    autocomplete="off"
+                    spellcheck="false"
+                    :aria-invalid="form.errors.dns_expected ? 'true' : undefined"
+                    aria-describedby="dns_expected-help"
+                    class="field h-auto resize-y py-2 font-mono leading-6"
+                    :class="{ 'field-invalid': form.errors.dns_expected }"
+                />
+                <p
+                    id="dns_expected-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.dns_expected ? 'text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{
+                        form.errors.dns_expected ??
+                        'One value per line. The monitor goes down when the answer differs. Leave empty to only check that a record exists.'
+                    }}
+                </p>
             </div>
         </fieldset>
 
