@@ -8,6 +8,7 @@ pub struct Uptime {
     pub percent: Option<f64>,
     pub incidents: usize,
     pub downtime_seconds: i64,
+    pub mtbf_seconds: Option<i64>,
 }
 
 impl Monitor {
@@ -48,6 +49,7 @@ pub fn uptime_between(
         percent: None,
         incidents: 0,
         downtime_seconds: 0,
+        mtbf_seconds: None,
     };
 
     let Some(first_check_at) = first_check_at else {
@@ -74,10 +76,12 @@ pub fn uptime_between(
         .collect();
 
     let downtime_seconds: i64 = overlaps.iter().sum();
+    let incidents = overlaps.len();
 
     Uptime {
         percent: Some(100.0 * (1.0 - downtime_seconds as f64 / period_seconds as f64)),
-        incidents: overlaps.len(),
+        incidents,
         downtime_seconds,
+        mtbf_seconds: (period_seconds - downtime_seconds).checked_div(incidents as i64),
     }
 }

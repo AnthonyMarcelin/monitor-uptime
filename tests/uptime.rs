@@ -60,6 +60,7 @@ async fn a_monitor_never_checked_has_no_data(_app: Application) -> laravel::Resu
 
     assert_eq!(uptime.percent, None);
     assert_eq!(uptime.incidents, 0);
+    assert_eq!(uptime.mtbf_seconds, None);
 
     Ok(())
 }
@@ -73,6 +74,7 @@ async fn a_period_without_incidents_is_fully_up(_app: Application) -> laravel::R
 
     assert_percent(&uptime, 100.0);
     assert_eq!(uptime.downtime_seconds, 0);
+    assert_eq!(uptime.mtbf_seconds, None);
 
     Ok(())
 }
@@ -89,6 +91,7 @@ async fn an_incident_inside_the_period_counts_in_full(_app: Application) -> lara
     assert_percent(&uptime, 95.0);
     assert_eq!(uptime.incidents, 1);
     assert_eq!(uptime.downtime_seconds, 72 * 60);
+    assert_eq!(uptime.mtbf_seconds, Some(DAY - 72 * 60));
 
     Ok(())
 }
@@ -131,6 +134,7 @@ async fn time_before_the_first_check_is_not_counted(_app: Application) -> larave
     let uptime = monitor.uptime(from, to).await?;
 
     assert_percent(&uptime, 90.0);
+    assert_eq!(uptime.mtbf_seconds, Some(12 * 3600 - 72 * 60));
 
     Ok(())
 }
@@ -145,6 +149,24 @@ async fn incidents_outside_the_period_are_ignored(_app: Application) -> laravel:
 
     assert_percent(&uptime, 100.0);
     assert_eq!(uptime.incidents, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn mtbf_is_the_up_time_shared_between_failures(_app: Application) -> laravel::Result<()> {
+    let (from, to) = yesterday();
+    let monitor = monitor_checked_since(from - 1.hours()).await?;
+    for hour in [2, 9, 17] {
+        let started_at = from + hour.hours();
+        incident(&monitor, started_at, Some(started_at + 20.minutes())).await?;
+    }
+
+    let uptime = monitor.uptime(from, to).await?;
+
+    assert_eq!(uptime.incidents, 3);
+    assert_eq!(uptime.downtime_seconds, 3600);
+    assert_eq!(uptime.mtbf_seconds, Some((DAY - 3600) / 3));
 
     Ok(())
 }

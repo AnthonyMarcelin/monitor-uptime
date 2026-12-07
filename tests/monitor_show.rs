@@ -113,9 +113,11 @@ async fn uptime_is_computed_for_four_periods(app: Application) -> laravel::Resul
         .equals("uptimes.0.percent", 100.0)
         .equals("uptimes.1.period", "7d")
         .equals("uptimes.1.incidents", 0)
+        .equals("uptimes.1.mtbf_seconds", serde_json::Value::Null)
         .equals("uptimes.2.period", "30d")
         .equals("uptimes.2.incidents", 1)
         .equals("uptimes.2.downtime_seconds", 3 * 3600)
+        .equals("uptimes.2.mtbf_seconds", 30 * 86_400 - 3 * 3600)
         .satisfies("uptimes.2.percent", |percent: f64| {
             (percent - (100.0 - 3.0 * 100.0 / (30.0 * 24.0))).abs() < 0.01
         })
