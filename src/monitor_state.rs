@@ -101,6 +101,7 @@ pub async fn record_result(mut monitor: Monitor, result: CheckResult, now: Times
             failure_streak: failure_streak,
             status_changed_at: status_changed_at,
             next_check_at: next_check_at,
+            first_checked_at: monitor.first_checked_at.or(Some(now)),
         })
         .await?;
 

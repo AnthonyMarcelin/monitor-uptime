@@ -1,5 +1,5 @@
 use app::models::{Check, Incident, Monitor, User};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 
@@ -22,14 +22,23 @@ async fn create_monitor(interval_seconds: i32) -> laravel::Result<Monitor> {
 }
 
 async fn check_at(monitor: &Monitor, checked_at: Timestamp, latency_ms: i32) -> laravel::Result<Check> {
-    create!(Check {
+    let check = create!(Check {
         monitor_id: monitor.id,
         checked_at: checked_at,
         up: true,
         status_code: Some(200),
         latency_ms: Some(latency_ms),
     })
-    .await
+    .await?;
+    update!(Monitor::query().filter(
+        Monitor::id.eq(monitor.id)
+            & (Monitor::first_checked_at.is_null() | Monitor::first_checked_at.gt(checked_at))
+    ) {
+        first_checked_at: Some(checked_at),
+    })
+    .await?;
+
+    Ok(check)
 }
 
 async fn incident(

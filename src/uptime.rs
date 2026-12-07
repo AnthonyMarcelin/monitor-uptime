@@ -1,7 +1,7 @@
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Check, Incident, Monitor};
+use crate::models::{Incident, Monitor};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Uptime {
@@ -13,12 +13,6 @@ pub struct Uptime {
 
 impl Monitor {
     pub async fn uptime(&self, from: Timestamp, to: Timestamp) -> laravel::Result<Uptime> {
-        let first_check = Check::query()
-            .filter(Check::monitor_id.eq(self.id))
-            .order_by(Check::checked_at)
-            .first()
-            .await?;
-
         let incidents = Incident::query()
             .filter(
                 Incident::monitor_id.eq(self.id)
@@ -30,7 +24,7 @@ impl Monitor {
 
         Ok(uptime_between(
             &incidents,
-            first_check.map(|check| check.checked_at),
+            self.first_checked_at,
             from,
             to,
             Timestamp::now(),

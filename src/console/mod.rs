@@ -8,7 +8,8 @@ use laravel::time::Timestamp;
 
 use crate::jobs::{CheckCertificate, CheckDomain, CheckMonitor};
 use crate::maintenance::maintenance_ends;
-use crate::models::{Monitor, MonitorKind};
+use crate::models::{Check, Monitor, MonitorKind};
+use crate::public_status::BAR_DAYS;
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -23,9 +24,12 @@ fn schedule(schedule: &mut Schedule) {
         .call(dispatch_due_expiry_checks)
         .name("dispatch-due-expiry-checks")
         .every_minute();
+
+    schedule.call(prune_checks).name("prune-checks").daily();
 }
 
 const EXPIRY_CHECK_HOURS: i64 = 24;
+pub const CHECK_RETENTION_DAYS: i64 = BAR_DAYS;
 
 pub async fn dispatch_due_checks() -> laravel::Result<()> {
     let now = Timestamp::now();
@@ -102,6 +106,14 @@ pub async fn dispatch_due_expiry_checks() -> laravel::Result<()> {
 
         CheckDomain { monitor }.dispatch().await?;
     }
+
+    Ok(())
+}
+
+pub async fn prune_checks() -> laravel::Result<()> {
+    let cutoff = Timestamp::now() - (CHECK_RETENTION_DAYS * 24).hours();
+
+    Check::query().filter(Check::checked_at.lt(cutoff)).delete().await?;
 
     Ok(())
 }

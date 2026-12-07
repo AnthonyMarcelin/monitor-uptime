@@ -1,6 +1,6 @@
 use app::models::{Check, Incident, Monitor};
 use app::uptime::Uptime;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 
@@ -19,8 +19,15 @@ async fn monitor_checked_since(first_check_at: Timestamp) -> laravel::Result<Mon
         up: true,
     })
     .await?;
+    update!(Monitor::query().filter(
+        Monitor::id.eq(monitor.id)
+            & (Monitor::first_checked_at.is_null() | Monitor::first_checked_at.gt(first_check_at))
+    ) {
+        first_checked_at: Some(first_check_at),
+    })
+    .await?;
 
-    Ok(monitor)
+    Monitor::find_or_fail(monitor.id).await
 }
 
 async fn incident(

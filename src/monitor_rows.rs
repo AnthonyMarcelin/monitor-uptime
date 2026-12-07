@@ -148,12 +148,6 @@ pub struct Bucket {
     pub latency_ms: Option<f64>,
 }
 
-#[derive(db::FromRow)]
-struct FirstCheck {
-    monitor_id: u64,
-    first_checked_at: Timestamp,
-}
-
 pub async fn monitor_rows(window: &Window, now: Timestamp) -> laravel::Result<Vec<MonitorRow>> {
     let monitors = Monitor::query().order_by(Monitor::name).get().await?;
 
@@ -182,16 +176,6 @@ pub async fn rows_for(monitors: Vec<Monitor>, window: &Window, now: Timestamp) -
             .push(incident);
     }
 
-    let first_checks: Vec<FirstCheck> = db::table("checks")
-        .select(("monitor_id", col("checked_at").min().alias("first_checked_at")))
-        .group_by(["monitor_id"])
-        .get()
-        .await?;
-    let first_check_by_monitor: HashMap<u64, Timestamp> = first_checks
-        .into_iter()
-        .map(|first| (first.monitor_id, first.first_checked_at))
-        .collect();
-
     let maintenance = maintenance_ends(now).await?;
 
     Ok(monitors
@@ -199,9 +183,8 @@ pub async fn rows_for(monitors: Vec<Monitor>, window: &Window, now: Timestamp) -
         .map(|monitor| {
             let buckets = buckets_by_monitor.remove(&monitor.id).unwrap_or_default();
             let incidents = incidents_by_monitor.remove(&monitor.id).unwrap_or_default();
-            let first_check_at = first_check_by_monitor.get(&monitor.id).copied();
 
-            let period = uptime_between(&incidents, first_check_at, window.from, window.to, now);
+            let period = uptime_between(&incidents, monitor.first_checked_at, window.from, window.to, now);
 
             MonitorRow {
                 uptime: period.percent,
