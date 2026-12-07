@@ -65,6 +65,23 @@ const hasDomainName = computed(() => {
     return !/^[\d.]+$/.test(host) && !host.startsWith('[');
 });
 
+const togglingPause = ref(false);
+
+function togglePause() {
+    togglingPause.value = true;
+
+    router.post(
+        '/monitors/bulk',
+        { action: props.monitor.paused ? 'resume' : 'pause', monitor_ids: [props.monitor.id] },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                togglingPause.value = false;
+            },
+        },
+    );
+}
+
 const cronLine = computed(() => `0 3 * * * /path/to/job.sh && curl -fsS -m 10 --retry 3 ${props.heartbeat_url}`);
 
 type CopyTarget = 'ping-url' | 'cron-line';
@@ -233,6 +250,9 @@ function confirmDelete() {
             </button>
         </div>
         <div v-else class="flex shrink-0 gap-2">
+            <button type="button" class="btn btn-secondary" :disabled="togglingPause" @click="togglePause">
+                {{ monitor.paused ? 'Resume' : 'Pause' }}
+            </button>
             <Link :href="`/monitors/${monitor.id}/edit`" class="btn btn-secondary">Edit</Link>
             <button
                 id="delete"

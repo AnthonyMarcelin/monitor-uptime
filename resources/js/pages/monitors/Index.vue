@@ -117,6 +117,63 @@ const sections = computed<Section[]>(() => {
     return grouped.filter((section) => section.monitors.length > 0);
 });
 
+type BulkAction = 'pause' | 'resume' | 'move' | 'delete';
+
+const selected = ref<number[]>([]);
+const moveTo = ref<number | null>(null);
+const confirmingBulkDelete = ref(false);
+const bulkProcessing = ref(false);
+
+const selectedVisible = computed(() =>
+    visibleMonitors.value.filter((monitor) => selected.value.includes(monitor.id)).map((monitor) => monitor.id),
+);
+const allSelected = computed(
+    () => visibleMonitors.value.length > 0 && selectedVisible.value.length === visibleMonitors.value.length,
+);
+const someSelected = computed(() => selectedVisible.value.length > 0 && !allSelected.value);
+const selectionLabel = computed(() => {
+    const count = selectedVisible.value.length;
+
+    return count === 1 ? '1 monitor' : `${count} monitors`;
+});
+
+function toggleAll() {
+    selected.value = allSelected.value ? [] : visibleMonitors.value.map((monitor) => monitor.id);
+}
+
+function clearSelection() {
+    selected.value = [];
+    confirmingBulkDelete.value = false;
+}
+
+function runBulk(action: BulkAction, extra: { group_id?: number | null } = {}) {
+    bulkProcessing.value = true;
+
+    router.post(
+        '/monitors/bulk',
+        { action, monitor_ids: selectedVisible.value, ...extra },
+        {
+            preserveScroll: true,
+            onSuccess: clearSelection,
+            onFinish: () => {
+                bulkProcessing.value = false;
+            },
+        },
+    );
+}
+
+async function askBulkDelete() {
+    confirmingBulkDelete.value = true;
+    await nextTick();
+    document.getElementById('cancel-bulk-delete')?.focus();
+}
+
+async function cancelBulkDelete() {
+    confirmingBulkDelete.value = false;
+    await nextTick();
+    document.getElementById('bulk-delete')?.focus();
+}
+
 const period = ref<Period>(props.filters.period);
 const from = ref(props.filters.from ?? '');
 const to = ref(props.filters.to ?? '');
@@ -373,6 +430,16 @@ function confirmDelete(id: number) {
         <table v-else class="w-full table-fixed text-left text-sm">
             <thead class="bg-zinc-50 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:bg-zinc-900/60">
                 <tr>
+                    <th scope="col" class="w-10 py-2.5 pr-0 pl-4">
+                        <input
+                            type="checkbox"
+                            class="checkbox"
+                            :checked="allSelected"
+                            :indeterminate="someSelected"
+                            aria-label="Select all visible monitors"
+                            @change="toggleAll"
+                        />
+                    </th>
                     <th scope="col" class="w-12 px-4 py-2.5 sm:w-44">
                         <span class="sr-only sm:not-sr-only">Status</span>
                     </th>
@@ -389,7 +456,7 @@ function confirmDelete(id: number) {
                     v-if="section.title"
                     class="border-t border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-900/60"
                 >
-                    <th scope="colgroup" colspan="5" class="px-4 pt-4 pb-2 text-left text-sm font-semibold">
+                    <th scope="colgroup" colspan="6" class="px-4 pt-4 pb-2 text-left text-sm font-semibold">
                         {{ section.title }}
                         <span class="ml-1.5 font-normal text-zinc-500 tabular-nums">{{ section.monitors.length }}</span>
                     </th>
@@ -397,8 +464,22 @@ function confirmDelete(id: number) {
                 <tr
                     v-for="monitor in section.monitors"
                     :key="monitor.id"
-                    class="border-t border-zinc-200 transition-colors duration-150 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
+                    class="border-t border-zinc-200 transition-colors duration-150 dark:border-zinc-800"
+                    :class="
+                        selected.includes(monitor.id)
+                            ? 'bg-emerald-50 dark:bg-emerald-950/30'
+                            : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
+                    "
                 >
+                    <td class="py-3 pr-0 pl-4">
+                        <input
+                            v-model="selected"
+                            type="checkbox"
+                            class="checkbox"
+                            :value="monitor.id"
+                            :aria-label="`Select ${monitor.name}`"
+                        />
+                    </td>
                     <td class="px-4 py-3">
                         <MonitorStatus
                             :monitor="monitor"
@@ -474,10 +555,88 @@ function confirmDelete(id: number) {
             </tbody>
         </table>
     </div>
+
+    <div
+        v-if="selectedVisible.length > 0"
+        role="region"
+        aria-label="Bulk actions"
+        class="sticky bottom-4 z-10 mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+    >
+        <p class="text-sm font-medium tabular-nums">{{ selectionLabel }} selected</p>
+
+        <div
+            v-if="confirmingBulkDelete"
+            class="flex flex-wrap items-center gap-2 sm:ml-auto"
+            @keydown.esc="cancelBulkDelete"
+        >
+            <span class="text-sm text-zinc-700 dark:text-zinc-300">
+                Delete {{ selectionLabel }}? Checks and incidents are deleted too.
+            </span>
+            <button id="cancel-bulk-delete" type="button" class="btn btn-small btn-secondary" @click="cancelBulkDelete">
+                Cancel
+            </button>
+            <button
+                type="button"
+                class="btn btn-small btn-danger"
+                :disabled="bulkProcessing"
+                @click="runBulk('delete')"
+            >
+                {{ bulkProcessing ? 'Deleting…' : 'Delete' }}
+            </button>
+        </div>
+
+        <div v-else class="flex flex-wrap items-center gap-2 sm:ml-auto">
+            <button
+                type="button"
+                class="btn btn-small btn-secondary"
+                :disabled="bulkProcessing"
+                @click="runBulk('pause')"
+            >
+                Pause
+            </button>
+            <button
+                type="button"
+                class="btn btn-small btn-secondary"
+                :disabled="bulkProcessing"
+                @click="runBulk('resume')"
+            >
+                Resume
+            </button>
+
+            <template v-if="groups.length > 0">
+                <span class="mx-1 hidden h-5 w-px bg-zinc-200 sm:block dark:bg-zinc-700" aria-hidden="true" />
+
+                <label for="move-to" class="sr-only">Move to group</label>
+                <select id="move-to" v-model="moveTo" class="field mt-0 h-8 w-auto py-0 pr-8 text-sm">
+                    <option :value="null">No group</option>
+                    <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
+                </select>
+                <button
+                    type="button"
+                    class="btn btn-small btn-secondary"
+                    :disabled="bulkProcessing"
+                    @click="runBulk('move', { group_id: moveTo })"
+                >
+                    Move
+                </button>
+            </template>
+
+            <span class="mx-1 hidden h-5 w-px bg-zinc-200 sm:block dark:bg-zinc-700" aria-hidden="true" />
+
+            <button id="bulk-delete" type="button" class="btn btn-small btn-danger" @click="askBulkDelete">
+                Delete
+            </button>
+            <button type="button" class="link ml-2" @click="clearSelection">Clear</button>
+        </div>
+    </div>
 </template>
 
 <style scoped>
 @reference '../../../css/app.css';
+
+.checkbox {
+    @apply size-4 cursor-pointer rounded-sm accent-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:accent-emerald-500;
+}
 
 .link {
     @apply cursor-pointer rounded-sm text-sm font-medium text-zinc-700 transition-colors duration-150 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white;
