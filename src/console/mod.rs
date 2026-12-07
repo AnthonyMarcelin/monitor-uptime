@@ -41,7 +41,7 @@ pub async fn dispatch_due_checks() -> laravel::Result<()> {
         if let Some(end) = maintenance.get(&monitor.id) {
             let resume_at = match monitor.kind {
                 MonitorKind::Heartbeat => *end + i64::from(monitor.grace_seconds).seconds(),
-                MonitorKind::Http | MonitorKind::Port => *end,
+                MonitorKind::Http | MonitorKind::Port | MonitorKind::Ping => *end,
             };
             update!(monitor {
                 next_check_at: Some(resume_at)

@@ -19,6 +19,7 @@ impl CheckMonitor {
         let result = match monitor.kind {
             MonitorKind::Http => checker.check(&monitor).await,
             MonitorKind::Port => checker.check_port(&monitor).await,
+            MonitorKind::Ping => checker.check_ping(&monitor).await,
             MonitorKind::Heartbeat => CheckResult::failed(missed_heartbeat(&monitor)),
         };
 

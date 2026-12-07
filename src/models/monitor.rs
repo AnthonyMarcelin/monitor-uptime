@@ -19,6 +19,7 @@ pub enum MonitorKind {
     Http,
     Heartbeat,
     Port,
+    Ping,
 }
 
 #[model]
@@ -87,6 +88,7 @@ impl Monitor {
     pub fn target(&self) -> String {
         match (self.kind, &self.url, &self.host, self.port) {
             (MonitorKind::Port, _, Some(host), Some(port)) => format!("{host}:{port}"),
+            (MonitorKind::Ping, _, Some(host), _) => host.clone(),
             (_, Some(url), _, _) => url.clone(),
             _ => format!("The heartbeat of {}", self.name),
         }

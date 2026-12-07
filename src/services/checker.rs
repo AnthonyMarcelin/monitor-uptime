@@ -1,9 +1,12 @@
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use laravel::http::client::{Client, Error, reqwest};
 use laravel::prelude::*;
 
-use tokio::net::TcpStream;
+use surge_ping::{Client as PingClient, Config as PingConfig, ICMP, PingIdentifier, PingSequence, SurgeError};
+use tokio::net::{TcpStream, lookup_host};
 use tokio::time::timeout;
 
 use crate::models::Monitor;
@@ -70,6 +73,41 @@ impl Checker {
             },
             Ok(Err(error)) => CheckResult::failed(format!("Could not connect to {host}:{port}: {error}")),
             Err(_elapsed) => CheckResult::failed(format!("Timed out after {} s", monitor.timeout_seconds)),
+        }
+    }
+
+    pub async fn check_ping(&self, monitor: &Monitor) -> CheckResult {
+        let Some(host) = monitor.host.as_deref() else {
+            return CheckResult::failed("The monitor has no host".to_string());
+        };
+
+        let address = match lookup_host((host, 0)).await.map(|mut addresses| addresses.next()) {
+            Ok(Some(address)) => address,
+            Ok(None) => return CheckResult::failed(format!("{host} has no address")),
+            Err(error) => return CheckResult::failed(format!("Could not resolve {host}: {error}")),
+        };
+
+        let config = match address {
+            SocketAddr::V4(_) => PingConfig::default(),
+            SocketAddr::V6(_) => PingConfig::builder().kind(ICMP::V6).build(),
+        };
+        let client = match PingClient::new(&config) {
+            Ok(client) => client,
+            Err(error) => return CheckResult::failed(format!("Could not open an ICMP socket: {error}")),
+        };
+
+        let mut pinger = client.pinger(address.ip(), next_ping_identifier()).await;
+        pinger.timeout(Duration::from_secs(monitor.timeout_seconds.unsigned_abs().into()));
+
+        match pinger.ping(PingSequence(0), &[0; 56]).await {
+            Ok((_reply, round_trip)) => CheckResult {
+                latency_ms: Some(i32::try_from(round_trip.as_millis()).unwrap_or(i32::MAX)),
+                ..CheckResult::passed()
+            },
+            Err(SurgeError::Timeout { .. }) => {
+                CheckResult::failed(format!("No reply from {host} within {} s", monitor.timeout_seconds))
+            }
+            Err(error) => CheckResult::failed(format!("Could not ping {host}: {error}")),
         }
     }
 
@@ -143,4 +181,10 @@ fn failure(monitor: &Monitor, code: i16, body: &str, body_bytes: usize) -> Optio
     }
 
     None
+}
+
+fn next_ping_identifier() -> PingIdentifier {
+    static NEXT: AtomicU16 = AtomicU16::new(1);
+
+    PingIdentifier(NEXT.fetch_add(1, Ordering::Relaxed))
 }

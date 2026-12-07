@@ -25,7 +25,14 @@ pub struct MonitorForm {
     url: Option<String>,
 
     #[fill(skip)]
-    #[validate(required_if(kind, "port"), max_length(255), regex(r"\A[^\s/:]+\z"), label = "host")]
+    #[allow(clippy::duplicated_attributes)]
+    #[validate(
+        required_if(kind, "port"),
+        required_if(kind, "ping"),
+        max_length(255),
+        regex(r"\A[^\s/:]+\z"),
+        label = "host"
+    )]
     host: Option<String>,
 
     #[fill(skip)]
@@ -89,27 +96,32 @@ impl MonitorForm {
     fn monitor_url(&self) -> Option<String> {
         match self.kind {
             MonitorKind::Http => self.url.clone(),
-            MonitorKind::Heartbeat | MonitorKind::Port => None,
+            MonitorKind::Heartbeat | MonitorKind::Port | MonitorKind::Ping => None,
         }
     }
 
     fn monitor_address(&self) -> (Option<String>, Option<i32>) {
         match self.kind {
-            MonitorKind::Port => (self.host.as_deref().map(|host| host.trim().to_lowercase()), self.port),
+            MonitorKind::Port => (self.clean_host(), self.port),
+            MonitorKind::Ping => (self.clean_host(), None),
             MonitorKind::Http | MonitorKind::Heartbeat => (None, None),
         }
     }
 
+    fn clean_host(&self) -> Option<String> {
+        self.host.as_deref().map(|host| host.trim().to_lowercase())
+    }
+
     fn first_check_at(&self, now: Timestamp) -> Option<Timestamp> {
         match self.kind {
-            MonitorKind::Http | MonitorKind::Port => None,
+            MonitorKind::Http | MonitorKind::Port | MonitorKind::Ping => None,
             MonitorKind::Heartbeat => Some(heartbeat_deadline(self.interval_seconds, self.grace_seconds, now)),
         }
     }
 
     fn new_token(&self, current: Option<String>) -> Option<String> {
         match self.kind {
-            MonitorKind::Http | MonitorKind::Port => current,
+            MonitorKind::Http | MonitorKind::Port | MonitorKind::Ping => current,
             MonitorKind::Heartbeat => current.or_else(|| Some(str::random(32))),
         }
     }
