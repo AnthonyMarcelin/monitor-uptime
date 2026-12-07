@@ -5,6 +5,7 @@ use laravel::str;
 use laravel::time::Timestamp;
 
 use crate::http::handlers::heartbeats;
+use crate::maintenance::maintenance_ends;
 use crate::models::{AlertContact, Check, Incident, Monitor, MonitorKind};
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
 use crate::monitor_rows::{ListFilters, Window, latest_incidents, monitor_rows, overview};
@@ -134,6 +135,7 @@ pub async fn show(monitor: Monitor, Query(filters): Query<DetailFilters>) -> lar
         (MonitorKind::Heartbeat, Some(token)) => Some(route!(heartbeats::ping, token.as_str())?),
         _ => None,
     };
+    let maintenance_until = maintenance_ends(now).await?.get(&monitor.id).copied();
     let monitor_id = monitor.id;
     let interval_seconds = i64::from(monitor.interval_seconds);
     let uptime_monitor = monitor.clone();
@@ -143,6 +145,7 @@ pub async fn show(monitor: Monitor, Query(filters): Query<DetailFilters>) -> lar
         props! {
             monitor,
             heartbeat_url,
+            maintenance_until,
             last_check => inertia::lazy(async move || {
                 Check::query()
                     .filter(Check::monitor_id.eq(monitor_id))

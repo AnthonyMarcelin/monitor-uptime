@@ -1,14 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import { formatDuration } from '../lib/format';
+import { formatDuration, formatTimeOrDateTime } from '../lib/format';
 import type { Monitor } from '../types/monitor';
 
-const props = defineProps<{ monitor: Monitor; now: number; labelClass?: string }>();
+const props = defineProps<{
+    monitor: Monitor;
+    now: number;
+    labelClass?: string;
+    maintenanceUntil?: string | null;
+}>();
+
+const inMaintenance = computed(() => !props.monitor.paused && props.maintenanceUntil != null);
 
 const dot = computed(() => {
     if (props.monitor.paused) {
         return 'bg-amber-500';
+    }
+
+    if (inMaintenance.value) {
+        return 'bg-sky-500';
     }
 
     if (props.monitor.status === 'up') {
@@ -29,6 +40,10 @@ const label = computed(() => {
         return 'Paused';
     }
 
+    if (props.maintenanceUntil) {
+        return `Maintenance until ${formatTimeOrDateTime(props.maintenanceUntil)}`;
+    }
+
     if (status === null || status_changed_at === null) {
         return 'Not checked yet';
     }
@@ -39,7 +54,7 @@ const label = computed(() => {
     return status === 'up' ? `Up ${since}` : `Down ${since}`;
 });
 
-const isDown = computed(() => props.monitor.status === 'down' && !props.monitor.paused);
+const isDown = computed(() => props.monitor.status === 'down' && !props.monitor.paused && !inMaintenance.value);
 </script>
 
 <template>

@@ -348,7 +348,12 @@ function confirmDelete(id: number) {
                     class="border-t border-zinc-200 transition-colors duration-150 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
                 >
                     <td class="px-4 py-3">
-                        <MonitorStatus :monitor="monitor" :now="now" label-class="sr-only sm:not-sr-only" />
+                        <MonitorStatus
+                            :monitor="monitor"
+                            :now="now"
+                            :maintenance-until="monitor.maintenance_until"
+                            label-class="sr-only sm:not-sr-only"
+                        />
                     </td>
                     <td class="px-4 py-3">
                         <Link

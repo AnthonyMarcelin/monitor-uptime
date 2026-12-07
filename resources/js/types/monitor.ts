@@ -43,6 +43,7 @@ export type Bar = {
 export type MonitorRow = Monitor & {
     uptime: number | null;
     bars: Bar[];
+    maintenance_until: string | null;
 };
 
 export type Period = '24h' | '7d' | '30d' | 'custom';

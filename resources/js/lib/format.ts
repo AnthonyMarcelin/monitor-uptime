@@ -70,6 +70,12 @@ function time(iso: string): string {
     return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+export function formatTimeOrDateTime(iso: string): string {
+    const isToday = new Date(iso).toDateString() === new Date().toDateString();
+
+    return isToday ? time(iso) : formatDateTime(iso);
+}
+
 function localDay(iso: string): string {
     return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }

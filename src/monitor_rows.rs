@@ -7,6 +7,7 @@ use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
+use crate::maintenance::maintenance_ends;
 use crate::models::{Incident, Monitor};
 use crate::uptime::{Uptime, uptime_between};
 
@@ -127,6 +128,7 @@ pub struct MonitorRow {
     pub monitor: Monitor,
     pub uptime: Option<f64>,
     pub bars: Vec<Bar>,
+    pub maintenance_until: Option<Timestamp>,
     #[serde(skip)]
     pub period: Uptime,
 }
@@ -190,6 +192,8 @@ pub async fn rows_for(monitors: Vec<Monitor>, window: &Window, now: Timestamp) -
         .map(|first| (first.monitor_id, first.first_checked_at))
         .collect();
 
+    let maintenance = maintenance_ends(now).await?;
+
     Ok(monitors
         .into_iter()
         .map(|monitor| {
@@ -202,6 +206,7 @@ pub async fn rows_for(monitors: Vec<Monitor>, window: &Window, now: Timestamp) -
             MonitorRow {
                 uptime: period.percent,
                 bars: bars(window, &buckets, &incidents, now),
+                maintenance_until: maintenance.get(&monitor.id).copied(),
                 monitor,
                 period,
             }

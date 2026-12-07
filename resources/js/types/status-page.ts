@@ -12,7 +12,7 @@ export type StatusPageRow = StatusPage & {
     monitors_count: number;
 };
 
-export type PublicStatus = 'up' | 'down' | 'paused' | 'pending';
+export type PublicStatus = 'up' | 'down' | 'paused' | 'pending' | 'maintenance';
 
 export type Overall = 'operational' | 'partial_outage' | 'major_outage';
 

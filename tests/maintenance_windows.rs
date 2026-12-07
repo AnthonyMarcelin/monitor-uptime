@@ -1,7 +1,9 @@
-use app::models::{MaintenanceKind, MaintenanceWindow, Monitor, User};
+use app::models::{MaintenanceKind, MaintenanceWindow, Monitor, MonitorStatus, StatusPage, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use laravel::time::civil::{date, time};
+use laravel::time::tz::TimeZone;
 
 async fn create_account() -> laravel::Result<User> {
     create!(User {
@@ -47,6 +49,21 @@ fn form(kind: &str, extra: &[(&str, &str)]) -> Vec<(String, String)> {
 fn without(mut form: Vec<(String, String)>, prefix: &str) -> Vec<(String, String)> {
     form.retain(|(name, _)| !name.starts_with(prefix));
     form
+}
+
+async fn window_running_now(monitor: &Monitor) -> laravel::Result<MaintenanceWindow> {
+    let started = Timestamp::now() - 10.minutes();
+    let window = create!(MaintenanceWindow {
+        name: "Updates",
+        kind: MaintenanceKind::Daily,
+        timezone: "UTC",
+        start_time: started.to_zoned_datetime(TimeZone::UTC).time(),
+        duration_minutes: 60,
+    })
+    .await?;
+    window.monitors().sync(&[monitor.id]).await?;
+
+    Ok(window)
 }
 
 async fn only_window() -> laravel::Result<MaintenanceWindow> {
@@ -234,6 +251,118 @@ async fn deleting_a_window_keeps_its_monitors(app: Application) -> laravel::Resu
 
     assert!(MaintenanceWindow::all().await?.is_empty());
     assert_eq!(Monitor::all().await?.len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_index_lists_windows_with_their_state(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let shop = create_monitor("Shop").await?;
+    window_running_now(&shop).await?;
+    create!(MaintenanceWindow {
+        name: "Backups",
+        kind: MaintenanceKind::Once,
+        timezone: "Europe/Paris",
+        start_date: Some(date(2020, 1, 1)),
+        start_time: time(3, 0, 0, 0),
+        duration_minutes: 30,
+    })
+    .await?;
+
+    app.get("/maintenance-windows")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("maintenance-windows/Index")
+        .has_count("windows", 2)
+        .equals("windows.0.name", "Backups")
+        .equals("windows.0.monitors_count", 0)
+        .equals("windows.0.active_until", serde_json::Value::Null)
+        .equals("windows.1.name", "Updates")
+        .equals("windows.1.monitors_count", 1)
+        .has("windows.1.active_until");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_edit_page_gets_the_window_and_its_monitors(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let shop = create_monitor("Shop").await?;
+    create_monitor("Blog").await?;
+    let window = create!(MaintenanceWindow {
+        name: "Weekend",
+        kind: MaintenanceKind::Weekly,
+        timezone: "Europe/Paris",
+        start_time: time(2, 0, 0, 0),
+        duration_minutes: 120,
+        weekdays: (1 << 5) | (1 << 6),
+    })
+    .await?;
+    window.monitors().sync(&[shop.id]).await?;
+
+    app.get(format!("/maintenance-windows/{}/edit", window.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("maintenance-windows/Edit")
+        .equals("window.name", "Weekend")
+        .equals("window.weekdays", 96)
+        .has_count("monitors", 2)
+        .equals("monitor_ids", serde_json::json!([shop.id]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn monitor_pages_show_when_maintenance_ends(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let shop = create_monitor("Shop").await?;
+    create_monitor("Blog").await?;
+    window_running_now(&shop).await?;
+
+    app.get("/monitors")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("monitors.0.name", "Blog")
+        .equals("monitors.0.maintenance_until", serde_json::Value::Null)
+        .equals("monitors.1.name", "Shop")
+        .has("monitors.1.maintenance_until");
+
+    app.get(format!("/monitors/{}", shop.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .has("maintenance_until");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_public_page_shows_monitors_under_maintenance(app: Application) -> laravel::Result<()> {
+    let shop = create!(Monitor {
+        name: "Shop",
+        url: "https://shop.example.com",
+        status: Some(MonitorStatus::Down),
+    })
+    .await?;
+    let page = create!(StatusPage {
+        name: "Client Dupont",
+        slug: "client-dupont",
+    })
+    .await?;
+    page.monitors().sync(&[shop.id]).await?;
+    window_running_now(&shop).await?;
+
+    app.get("/status/client-dupont")
+        .await
+        .assert_inertia()
+        .equals("monitors.0.status", "maintenance")
+        .equals("overall", "operational");
 
     Ok(())
 }

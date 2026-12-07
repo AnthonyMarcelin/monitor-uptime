@@ -15,6 +15,7 @@ pub enum PublicStatus {
     Down,
     Paused,
     Pending,
+    Maintenance,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -43,11 +44,12 @@ pub struct PublicIncident {
 
 impl From<MonitorRow> for PublicMonitor {
     fn from(row: MonitorRow) -> Self {
-        let status = match (row.monitor.paused, row.monitor.status) {
-            (true, _) => PublicStatus::Paused,
-            (false, Some(MonitorStatus::Up)) => PublicStatus::Up,
-            (false, Some(MonitorStatus::Down)) => PublicStatus::Down,
-            (false, None) => PublicStatus::Pending,
+        let status = match (row.monitor.paused, row.maintenance_until, row.monitor.status) {
+            (true, _, _) => PublicStatus::Paused,
+            (false, Some(_), _) => PublicStatus::Maintenance,
+            (false, None, Some(MonitorStatus::Up)) => PublicStatus::Up,
+            (false, None, Some(MonitorStatus::Down)) => PublicStatus::Down,
+            (false, None, None) => PublicStatus::Pending,
         };
 
         Self {

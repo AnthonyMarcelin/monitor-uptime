@@ -48,7 +48,9 @@ onUnmounted(() => {
                     >
                 </Link>
 
-                <nav class="flex items-center gap-4 text-sm whitespace-nowrap sm:gap-6">
+                <nav
+                    class="-my-1 flex min-w-0 items-center gap-4 overflow-x-auto px-0.5 py-1 text-sm whitespace-nowrap [scrollbar-width:none] sm:gap-6"
+                >
                     <Link
                         href="/monitors"
                         class="focus-ring rounded-sm transition-colors duration-150"
@@ -82,13 +84,24 @@ onUnmounted(() => {
                     >
                         Status pages
                     </Link>
+                    <Link
+                        href="/maintenance-windows"
+                        class="focus-ring rounded-sm transition-colors duration-150"
+                        :class="
+                            $page.url.startsWith('/maintenance-windows')
+                                ? 'font-medium text-zinc-900 dark:text-zinc-100'
+                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                        "
+                    >
+                        Maintenance
+                    </Link>
                 </nav>
 
                 <Link
                     href="/logout"
                     method="post"
                     as="button"
-                    class="focus-ring ml-auto cursor-pointer whitespace-nowrap rounded-sm text-sm text-zinc-600 transition-colors duration-150 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    class="focus-ring ml-auto shrink-0 cursor-pointer whitespace-nowrap rounded-sm text-sm text-zinc-600 transition-colors duration-150 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
                 >
                     Log out
                 </Link>

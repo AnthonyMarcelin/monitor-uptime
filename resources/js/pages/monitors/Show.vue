@@ -16,6 +16,7 @@ defineOptions({ layout: AppLayout });
 const props = defineProps<{
     monitor: Monitor;
     heartbeat_url: string | null;
+    maintenance_until: string | null;
     last_check: Check | null;
     uptimes: PeriodUptime[];
     incidents: Incident[];
@@ -231,7 +232,12 @@ function confirmDelete() {
     >
         <div class="min-w-0 px-5 py-4">
             <h2 class="text-xs font-medium tracking-wide text-zinc-500 uppercase">Current status</h2>
-            <MonitorStatus :monitor="monitor" :now="now" class="mt-2 text-base" />
+            <MonitorStatus
+                :monitor="monitor"
+                :now="now"
+                :maintenance-until="maintenance_until"
+                class="mt-2 text-base"
+            />
         </div>
 
         <div class="min-w-0 px-5 py-4">

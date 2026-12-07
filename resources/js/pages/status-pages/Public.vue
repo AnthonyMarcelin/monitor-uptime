@@ -47,6 +47,7 @@ const statuses: Record<PublicStatus, { label: string; classes: string }> = {
     down: { label: 'Down', classes: 'font-medium text-red-700 dark:text-red-400' },
     paused: { label: 'Paused', classes: 'text-zinc-600 dark:text-zinc-400' },
     pending: { label: 'Not checked yet', classes: 'text-zinc-600 dark:text-zinc-400' },
+    maintenance: { label: 'Under maintenance', classes: 'text-sky-700 dark:text-sky-400' },
 };
 
 const barColors: Record<BarStatus, string> = {
