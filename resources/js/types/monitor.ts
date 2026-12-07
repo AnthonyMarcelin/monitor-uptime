@@ -80,6 +80,7 @@ export type PeriodUptime = {
     percent: number | null;
     incidents: number;
     downtime_seconds: number;
+    mtbf_seconds: number | null;
 };
 
 export type LatencyPeriod = '1h' | '24h' | '7d' | '30d';

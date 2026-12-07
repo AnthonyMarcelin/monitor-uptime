@@ -392,6 +392,10 @@ function confirmDelete() {
                     {{ formatUptime(uptime.percent) }}
                 </dd>
                 <dd class="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{{ uptimeDetail(uptime) }}</dd>
+                <dd v-if="uptime.mtbf_seconds !== null" class="text-sm text-zinc-600 tabular-nums dark:text-zinc-400">
+                    <abbr title="Mean time between failures" class="no-underline">MTBF</abbr>
+                    {{ formatDuration(uptime.mtbf_seconds * 1000) }}
+                </dd>
             </div>
         </dl>
     </section>
