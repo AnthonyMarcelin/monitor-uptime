@@ -1,4 +1,4 @@
-export type AlertKind = 'email' | 'ntfy';
+export type AlertKind = 'email' | 'ntfy' | 'slack' | 'discord' | 'telegram' | 'webhook';
 
 export type AlertContact = {
     id: number;

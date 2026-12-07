@@ -392,3 +392,36 @@ async fn a_test_alert_to_discord_shows_success(app: Application) -> laravel::Res
 
     Ok(())
 }
+
+#[laravel::test(app = with_telegram_token)]
+async fn the_forms_know_when_telegram_is_ready(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let telegram = contact("Telegram", AlertKind::Telegram, "42").await?;
+
+    app.get("/alert-contacts/create")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("telegram_ready", true);
+
+    app.get(format!("/alert-contacts/{}/edit", telegram.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("telegram_ready", true);
+
+    Ok(())
+}
+
+#[laravel::test(app = without_telegram_token)]
+async fn the_forms_warn_when_telegram_has_no_token(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.get("/alert-contacts/create")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("telegram_ready", false);
+
+    Ok(())
+}

@@ -7,7 +7,7 @@ import type { AlertContact } from '../../types/alert-contact';
 
 defineOptions({ layout: AppLayout });
 
-defineProps<{ contact: AlertContact }>();
+defineProps<{ contact: AlertContact; telegram_ready: boolean }>();
 </script>
 
 <template>
@@ -23,5 +23,5 @@ defineProps<{ contact: AlertContact }>();
     <h1 class="mt-2 text-2xl font-semibold tracking-tight">Edit alert contact</h1>
     <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{{ contact.name }}</p>
 
-    <AlertContactForm class="mt-6" :contact="contact" />
+    <AlertContactForm class="mt-6" :contact="contact" :telegram-ready="telegram_ready" />
 </template>

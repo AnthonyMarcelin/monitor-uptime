@@ -3,16 +3,12 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { nextTick, ref } from 'vue';
 
 import AppLayout from '../../layouts/AppLayout.vue';
-import type { AlertContact, AlertKind } from '../../types/alert-contact';
+import { alertKinds } from '../../lib/alert-contact';
+import type { AlertContact } from '../../types/alert-contact';
 
 defineOptions({ layout: AppLayout });
 
 defineProps<{ contacts: AlertContact[] }>();
-
-const kindLabels: Record<AlertKind, string> = {
-    email: 'Email',
-    ntfy: 'ntfy',
-};
 
 const testingId = ref<number | null>(null);
 
@@ -80,7 +76,7 @@ function confirmDelete(id: number) {
         <div v-if="contacts.length === 0" class="flex flex-col items-center px-6 py-16 text-center">
             <h2 class="text-base font-semibold">No alert contacts yet</h2>
             <p class="mt-1.5 max-w-sm text-sm text-zinc-600 dark:text-zinc-400">
-                Add an email address or an ntfy topic to hear about downtime as it happens.
+                Add an email address, a push topic, a chat channel or a webhook to hear about downtime as it happens.
             </p>
             <Link href="/alert-contacts/create" class="btn btn-primary mt-6">Add your first contact</Link>
         </div>
@@ -112,7 +108,7 @@ function confirmDelete(id: number) {
                         </div>
                     </td>
                     <td class="hidden px-4 py-3 text-zinc-600 sm:table-cell dark:text-zinc-400">
-                        {{ kindLabels[contact.kind] }}
+                        {{ alertKinds[contact.kind].label }}
                     </td>
                     <td class="hidden px-4 py-3 md:table-cell">
                         <span class="flex items-center gap-1.5">

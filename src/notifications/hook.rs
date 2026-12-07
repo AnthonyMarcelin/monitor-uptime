@@ -83,13 +83,11 @@ impl Hook {
             HookRoute::Discord(url) => client::post(url).json(json!({ "content": message.discord })),
             HookRoute::Webhook(url) => client::post(url).json(&message.webhook),
             HookRoute::Telegram(chat_id) => {
-                let token = laravel::config()
+                let config = laravel::config();
+                let token = config
                     .section::<Telegram>()
-                    .bot_token
-                    .clone()
-                    .filter(|token| !token.is_empty())
+                    .token()
                     .ok_or_else(|| laravel::abort_with(500, "TELEGRAM_BOT_TOKEN is not set"))?;
-
                 client::post(format!("https://api.telegram.org/bot{token}/sendMessage")).json(json!({
                     "chat_id": chat_id,
                     "text": message.telegram,

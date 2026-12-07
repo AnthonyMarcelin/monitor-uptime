@@ -4,6 +4,7 @@ use laravel::notification;
 use laravel::prelude::*;
 use laravel::validation::{Rule, Rules, ValidatesRequest, invalid};
 
+use crate::config::services::Telegram;
 use crate::http::toast::Toast;
 use crate::models::{AlertContact, AlertKind, Monitor};
 use crate::notifications::{TestAlert, split_topic_url};
@@ -69,6 +70,10 @@ impl AlertContactForm {
     }
 }
 
+fn telegram_ready() -> bool {
+    laravel::config().section::<Telegram>().token().is_some()
+}
+
 fn is_telegram_chat(target: &str) -> bool {
     match target.strip_prefix('@') {
         Some(name) => name.len() >= 5 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
@@ -86,7 +91,7 @@ pub async fn index() -> laravel::Result<Page> {
 }
 
 pub async fn create() -> Page {
-    inertia::render("alert-contacts/Create", props! {})
+    inertia::render("alert-contacts/Create", props! { telegram_ready => telegram_ready() })
 }
 
 pub async fn store(Valid(form): Valid<AlertContactForm>) -> laravel::Result<Redirect> {
@@ -102,7 +107,10 @@ pub async fn store(Valid(form): Valid<AlertContactForm>) -> laravel::Result<Redi
 }
 
 pub async fn edit(alert_contact: AlertContact) -> Page {
-    inertia::render("alert-contacts/Edit", props! { contact => alert_contact })
+    inertia::render(
+        "alert-contacts/Edit",
+        props! { contact => alert_contact, telegram_ready => telegram_ready() },
+    )
 }
 
 pub async fn update(

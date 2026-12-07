@@ -2,9 +2,10 @@
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
+import { alertKinds } from '../lib/alert-contact';
 import type { AlertContact, AlertKind } from '../types/alert-contact';
 
-const props = defineProps<{ contact?: AlertContact }>();
+const props = defineProps<{ contact?: AlertContact; telegramReady: boolean }>();
 
 const form = useForm({
     name: props.contact?.name ?? '',
@@ -14,26 +15,7 @@ const form = useForm({
     alert_all_monitors: true,
 });
 
-const kinds: { value: AlertKind; label: string; description: string }[] = [
-    { value: 'email', label: 'Email', description: 'A message to an inbox.' },
-    { value: 'ntfy', label: 'ntfy', description: 'A push notification to a phone or desktop.' },
-];
-
-const target = computed(() =>
-    form.kind === 'email'
-        ? {
-              label: 'Email address',
-              type: 'email',
-              placeholder: 'you@example.com',
-              help: 'Down and recovery alerts go to this address.',
-          }
-        : {
-              label: 'Topic URL',
-              type: 'url',
-              placeholder: 'https://ntfy.sh/my-topic',
-              help: 'The ntfy server followed by the topic. Subscribe to the same topic in the ntfy app.',
-          },
-);
+const target = computed(() => alertKinds[form.kind].target);
 
 function submit() {
     if (props.contact) {
@@ -73,11 +55,11 @@ function submit() {
                 <legend class="block text-sm font-medium">Type</legend>
                 <div class="mt-2 grid gap-2 sm:grid-cols-2">
                     <label
-                        v-for="kind in kinds"
-                        :key="kind.value"
+                        v-for="(kind, value) in alertKinds"
+                        :key="value"
                         class="flex cursor-pointer gap-3 rounded-md border px-3.5 py-3 transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-emerald-600"
                         :class="
-                            form.kind === kind.value
+                            form.kind === value
                                 ? 'border-emerald-600 bg-emerald-50/60 dark:border-emerald-500 dark:bg-emerald-950/30'
                                 : 'border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800/50'
                         "
@@ -86,7 +68,7 @@ function submit() {
                             v-model="form.kind"
                             type="radio"
                             name="kind"
-                            :value="kind.value"
+                            :value="value"
                             class="mt-0.5 size-4 accent-emerald-600 focus-visible:outline-none dark:accent-emerald-500"
                         />
                         <span>
@@ -119,6 +101,14 @@ function submit() {
                     :class="form.errors.target ? 'text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400'"
                 >
                     {{ form.errors.target ?? target.help }}
+                </p>
+                <p
+                    v-if="form.kind === 'telegram' && !telegramReady"
+                    role="status"
+                    class="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                    No bot token yet: set <code class="font-mono">TELEGRAM_BOT_TOKEN</code> in
+                    <code class="font-mono">.env</code> and restart the app, or Telegram alerts will fail.
                 </p>
             </div>
 

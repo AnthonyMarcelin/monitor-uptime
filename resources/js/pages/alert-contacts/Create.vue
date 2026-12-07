@@ -5,6 +5,8 @@ import AlertContactForm from '../../components/AlertContactForm.vue';
 import AppLayout from '../../layouts/AppLayout.vue';
 
 defineOptions({ layout: AppLayout });
+
+defineProps<{ telegram_ready: boolean }>();
 </script>
 
 <template>
@@ -19,5 +21,5 @@ defineOptions({ layout: AppLayout });
 
     <h1 class="mt-2 text-2xl font-semibold tracking-tight">Add alert contact</h1>
 
-    <AlertContactForm class="mt-6" />
+    <AlertContactForm class="mt-6" :telegram-ready="telegram_ready" />
 </template>
