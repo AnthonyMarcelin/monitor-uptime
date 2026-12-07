@@ -1,4 +1,6 @@
 pub mod alert_contacts;
+pub mod api;
+pub mod api_keys;
 pub mod auth;
 pub mod heartbeats;
 pub mod maintenance_windows;
