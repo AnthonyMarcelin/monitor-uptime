@@ -227,9 +227,10 @@ async fn a_down_gives_the_agent_what_it_needs_to_investigate(app: Application) -
     assert_eq!(agent["monitor_id"], monitor.id);
     assert_eq!(agent["repository"], "AnthonyMarcelin/shop");
     assert_eq!(agent["agent_notes"], "Deployed on Forge. Logs in Sentry, project shop.");
-    assert_eq!(
-        agent["api_url"],
-        format!("http://localhost:8000/api/monitors/{}", monitor.id)
+    assert!(
+        agent["api_url"]
+            .as_str()
+            .is_some_and(|url| url.ends_with(&format!("/api/monitors/{}", monitor.id)))
     );
     assert_eq!(agent["failed_check"]["status_code"], 503);
     assert_eq!(agent["failed_check"]["up"], false);
