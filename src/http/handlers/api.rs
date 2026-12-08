@@ -101,6 +101,18 @@ impl From<Check> for ApiCheck {
 }
 
 pub async fn monitors() -> laravel::Result<Json<Vec<ApiMonitor>>> {
+    Ok(Json(monitor_list().await?))
+}
+
+pub async fn monitor(monitor: Monitor) -> laravel::Result<Json<ApiMonitorDetail>> {
+    Ok(Json(monitor_detail(&monitor).await?))
+}
+
+pub async fn incidents(Query(filters): Query<IncidentFilters>) -> laravel::Result<Json<Vec<ApiIncident>>> {
+    Ok(Json(incident_list(filters.open).await?))
+}
+
+pub async fn monitor_list() -> laravel::Result<Vec<ApiMonitor>> {
     let groups: HashMap<u64, String> = MonitorGroup::all()
         .await?
         .into_iter()
@@ -113,10 +125,10 @@ pub async fn monitors() -> laravel::Result<Json<Vec<ApiMonitor>>> {
         result.push(api_monitor(&monitor, group).await?);
     }
 
-    Ok(Json(result))
+    Ok(result)
 }
 
-pub async fn monitor(monitor: Monitor) -> laravel::Result<Json<ApiMonitorDetail>> {
+pub async fn monitor_detail(monitor: &Monitor) -> laravel::Result<ApiMonitorDetail> {
     let group = match monitor.group_id {
         Some(id) => MonitorGroup::find(id).await?.map(|group| group.name),
         None => None,
@@ -145,20 +157,20 @@ pub async fn monitor(monitor: Monitor) -> laravel::Result<Json<ApiMonitorDetail>
         .map(ApiCheck::from)
         .collect();
 
-    Ok(Json(ApiMonitorDetail {
-        monitor: api_monitor(&monitor, group).await?,
+    Ok(ApiMonitorDetail {
+        monitor: api_monitor(monitor, group).await?,
         repository: monitor.repository.clone(),
         agent_notes: monitor.agent_notes.clone(),
         open_incident,
         incidents,
         checks,
-    }))
+    })
 }
 
-pub async fn incidents(Query(filters): Query<IncidentFilters>) -> laravel::Result<Json<Vec<ApiIncident>>> {
+pub async fn incident_list(open: bool) -> laravel::Result<Vec<ApiIncident>> {
     let mut query = Incident::query();
 
-    if filters.open {
+    if open {
         query = query.filter(Incident::resolved_at.is_null());
     }
 
@@ -171,7 +183,7 @@ pub async fn incidents(Query(filters): Query<IncidentFilters>) -> laravel::Resul
         .map(ApiIncident::from)
         .collect();
 
-    Ok(Json(incidents))
+    Ok(incidents)
 }
 
 async fn api_monitor(monitor: &Monitor, group: Option<String>) -> laravel::Result<ApiMonitor> {
