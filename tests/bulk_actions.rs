@@ -1,7 +1,7 @@
 use app::models::{Monitor, MonitorGroup, MonitorKind, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, Unit};
 
 async fn create_account() -> laravel::Result<User> {
     create!(User {
@@ -125,7 +125,7 @@ async fn a_resumed_heartbeat_gets_a_full_period_again(app: Application) -> larav
 #[laravel::test]
 async fn resuming_leaves_running_monitors_untouched(app: Application) -> laravel::Result<()> {
     let user = create_account().await?;
-    let next_check_at = Some(Timestamp::now() + 5.minutes());
+    let next_check_at = Some((Timestamp::now() + 5.minutes()).round(Unit::Microsecond)?);
     let shop = create!(Monitor {
         name: "Shop",
         url: "https://shop.example.com",

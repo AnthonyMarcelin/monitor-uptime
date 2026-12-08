@@ -2,7 +2,7 @@ use app::models::{Check, Incident, Monitor};
 use app::uptime::Uptime;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, Unit};
 
 const DAY: i64 = 86_400;
 
@@ -50,7 +50,9 @@ fn assert_percent(uptime: &Uptime, expected: f64) {
 }
 
 fn yesterday() -> (Timestamp, Timestamp) {
-    let to = Timestamp::now() - 1.hours();
+    let to = (Timestamp::now() - 1.hours())
+        .round(Unit::Microsecond)
+        .expect("a recent time rounds");
     (to - DAY.seconds(), to)
 }
 

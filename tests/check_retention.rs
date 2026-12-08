@@ -4,10 +4,12 @@ use app::models::{Check, Incident, Monitor};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, Unit};
 
 fn days_ago(days: i64) -> Timestamp {
-    Timestamp::now() - (days * 24).hours()
+    (Timestamp::now() - (days * 24).hours())
+        .round(Unit::Microsecond)
+        .expect("a recent time rounds")
 }
 
 async fn check(monitor: &Monitor, checked_at: Timestamp) -> laravel::Result<Check> {
