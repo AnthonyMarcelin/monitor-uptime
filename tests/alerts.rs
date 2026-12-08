@@ -1,11 +1,23 @@
 use app::jobs::CheckMonitor;
 use app::models::{AlertContact, AlertKind, Monitor};
-use app::notifications::{MonitorDown, MonitorUp, Ntfy, human_duration, split_topic_url};
+use app::notifications::{AgentContext, MonitorDown, MonitorUp, Ntfy, human_duration, split_topic_url};
 use laravel::http::{Method, client};
 use laravel::model::create;
 use laravel::notification;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+
+fn agent() -> AgentContext {
+    AgentContext {
+        incident_id: Some(1),
+        monitor_id: 1,
+        repository: None,
+        agent_notes: None,
+        api_url: "http://localhost:8000/api/monitors/1".to_string(),
+        failed_check: None,
+        recent_checks: Vec::new(),
+    }
+}
 
 async fn create_monitor(down_confirmations: i16) -> laravel::Result<Monitor> {
     create!(Monitor {
@@ -168,6 +180,7 @@ async fn the_ntfy_channel_publishes_json_to_the_server(_app: Application) -> lar
             link: "http://localhost:8000/monitors/1".to_string(),
             cause: Some("Timed out after 30 s".to_string()),
             started_at: Timestamp::now(),
+            agent: agent(),
         })
         .await?;
 

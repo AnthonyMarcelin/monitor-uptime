@@ -3,12 +3,13 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
-use crate::http::handlers::monitors;
+use crate::http::handlers::{api, monitors};
 use crate::models::{Check, Incident, Monitor, MonitorKind, MonitorStatus};
-use crate::notifications::{MonitorDown, MonitorUp, alert_monitor_contacts};
+use crate::notifications::{AgentContext, MonitorDown, MonitorUp, WebhookCheck, alert_monitor_contacts};
 use crate::services::CheckResult;
 
 const RECHECK_AFTER_SECONDS: i64 = 30;
+const AGENT_RECENT_CHECKS: u64 = 10;
 
 pub fn heartbeat_deadline(interval_seconds: i32, grace_seconds: i32, now: Timestamp) -> Timestamp {
     now + (i64::from(interval_seconds) + i64::from(grace_seconds)).seconds()
@@ -47,6 +48,11 @@ pub async fn record_result(mut monitor: Monitor, result: CheckResult, now: Times
 
         let status_changed_at = match (monitor.status, status) {
             (Some(MonitorStatus::Down), Some(MonitorStatus::Up)) => {
+                let incident = Incident::query()
+                    .filter(Incident::monitor_id.eq(monitor.id) & Incident::resolved_at.is_null())
+                    .first()
+                    .await?;
+
                 update!(Incident::query().filter(
                     Incident::monitor_id.eq(monitor.id) & Incident::resolved_at.is_null()
                 ) {
@@ -62,6 +68,7 @@ pub async fn record_result(mut monitor: Monitor, result: CheckResult, now: Times
                         monitor_url: monitor.target(),
                         link: route!(monitors::show, monitor.id)?,
                         downtime_seconds: now.as_second() - down_since.as_second(),
+                        agent: agent_context(&monitor, incident.map(|incident| incident.id), None).await?,
                     },
                 )
                 .await?;
@@ -71,7 +78,7 @@ pub async fn record_result(mut monitor: Monitor, result: CheckResult, now: Times
             (old, Some(MonitorStatus::Down)) if old != Some(MonitorStatus::Down) => {
                 let first_failure = first_failure(monitor.id, failure_streak).await?;
 
-                create!(Incident {
+                let incident = create!(Incident {
                     monitor_id: monitor.id,
                     started_at: first_failure.checked_at,
                     cause: first_failure.error.clone(),
@@ -86,6 +93,7 @@ pub async fn record_result(mut monitor: Monitor, result: CheckResult, now: Times
                         link: route!(monitors::show, monitor.id)?,
                         cause: first_failure.error.clone(),
                         started_at: first_failure.checked_at,
+                        agent: agent_context(&monitor, Some(incident.id), Some(&first_failure)).await?,
                     },
                 )
                 .await?;
@@ -137,4 +145,27 @@ async fn first_failure(monitor_id: u64, failure_streak: i16) -> laravel::Result<
         .await?;
 
     Ok(streak.into_iter().last().expect("the failing check was just inserted"))
+}
+
+async fn agent_context(
+    monitor: &Monitor,
+    incident_id: Option<u64>,
+    failed_check: Option<&Check>,
+) -> laravel::Result<AgentContext> {
+    let recent_checks = Check::query()
+        .filter(Check::monitor_id.eq(monitor.id))
+        .order_by(Check::id.desc())
+        .limit(AGENT_RECENT_CHECKS)
+        .get()
+        .await?;
+
+    Ok(AgentContext {
+        incident_id,
+        monitor_id: monitor.id,
+        repository: monitor.repository.clone(),
+        agent_notes: monitor.agent_notes.clone(),
+        api_url: route!(api::monitor, monitor.id)?,
+        failed_check: failed_check.map(WebhookCheck::from),
+        recent_checks: recent_checks.iter().map(WebhookCheck::from).collect(),
+    })
 }

@@ -60,6 +60,8 @@ pub struct ApiCheck {
 pub struct ApiMonitorDetail {
     #[serde(flatten)]
     monitor: ApiMonitor,
+    repository: Option<String>,
+    agent_notes: Option<String>,
     open_incident: Option<ApiIncident>,
     incidents: Vec<ApiIncident>,
     checks: Vec<ApiCheck>,
@@ -145,6 +147,8 @@ pub async fn monitor(monitor: Monitor) -> laravel::Result<Json<ApiMonitorDetail>
 
     Ok(Json(ApiMonitorDetail {
         monitor: api_monitor(&monitor, group).await?,
+        repository: monitor.repository.clone(),
+        agent_notes: monitor.agent_notes.clone(),
         open_incident,
         incidents,
         checks,

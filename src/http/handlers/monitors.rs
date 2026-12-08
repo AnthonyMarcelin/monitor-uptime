@@ -96,6 +96,12 @@ pub struct MonitorForm {
     #[serde(default)]
     check_domain: bool,
 
+    #[validate(max_length(255), regex(r"\A[\w.-]+(/[\w.-]+)+\z"), label = "repository")]
+    repository: Option<String>,
+
+    #[validate(max_length(5000), label = "agent notes")]
+    agent_notes: Option<String>,
+
     #[fill(skip)]
     #[serde(default)]
     #[validate(each(exists(AlertContact::id)), label = "alert contacts")]

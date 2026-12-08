@@ -8,7 +8,7 @@ use crate::mail::{MonitorDownEmail, MonitorUpEmail, TestAlertEmail};
 use crate::models::{AlertContact, AlertKind, Monitor};
 use crate::notifications::formats::AlertText;
 use crate::notifications::{
-    Hook, HookMessage, HookRoute, Ntfy, NtfyMessage, WebhookEvent, WebhookMonitor, WebhookPayload,
+    AgentContext, Hook, HookMessage, HookRoute, Ntfy, NtfyMessage, WebhookEvent, WebhookMonitor, WebhookPayload,
 };
 
 const TEST_TITLE: &str = "Test alert from monitor-uptime";
@@ -19,6 +19,7 @@ pub struct MonitorDown {
     pub link: String,
     pub cause: Option<String>,
     pub started_at: Timestamp,
+    pub agent: AgentContext,
 }
 
 pub struct MonitorUp {
@@ -26,6 +27,7 @@ pub struct MonitorUp {
     pub monitor_url: String,
     pub link: String,
     pub downtime_seconds: i64,
+    pub agent: AgentContext,
 }
 
 #[notification]
@@ -61,6 +63,7 @@ impl MonitorDown {
             monitor: Some(WebhookMonitor::new(&self.monitor_name, &self.monitor_url, &self.link)),
             cause: self.cause.clone(),
             started_at: Some(self.started_at),
+            agent: Some(self.agent.clone()),
             ..WebhookPayload::new(WebhookEvent::Down, self.title())
         })
     }
@@ -111,6 +114,7 @@ impl MonitorUp {
         self.text().hook(WebhookPayload {
             monitor: Some(WebhookMonitor::new(&self.monitor_name, &self.monitor_url, &self.link)),
             downtime_seconds: Some(self.downtime_seconds),
+            agent: Some(self.agent.clone()),
             ..WebhookPayload::new(WebhookEvent::Up, self.title())
         })
     }
@@ -194,7 +198,10 @@ impl Receives<Hook> for AlertContact {
         match self.kind {
             AlertKind::Discord => Some(HookRoute::Discord(target)),
             AlertKind::Telegram => Some(HookRoute::Telegram(target)),
-            AlertKind::Webhook => Some(HookRoute::Webhook(target)),
+            AlertKind::Webhook => Some(HookRoute::Webhook {
+                url: target,
+                secret: self.secret.clone(),
+            }),
             _ => None,
         }
     }

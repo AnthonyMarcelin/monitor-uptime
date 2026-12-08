@@ -68,6 +68,10 @@ impl AlertContactForm {
 
         Ok(())
     }
+
+    fn webhook_secret(&self, current: Option<String>) -> Option<String> {
+        (self.kind == AlertKind::Webhook).then(|| current.unwrap_or_else(|| laravel::str::random(40)))
+    }
 }
 
 fn telegram_ready() -> bool {
@@ -96,7 +100,11 @@ pub async fn create() -> Page {
 
 pub async fn store(Valid(form): Valid<AlertContactForm>) -> laravel::Result<Redirect> {
     form.check_target()?;
-    let contact = create!(AlertContact { ..&form }).await?;
+    let contact = create!(AlertContact {
+        secret: form.webhook_secret(None),
+        ..&form
+    })
+    .await?;
 
     if form.alert_all_monitors {
         let monitors = Monitor::all().await?;
@@ -107,9 +115,11 @@ pub async fn store(Valid(form): Valid<AlertContactForm>) -> laravel::Result<Redi
 }
 
 pub async fn edit(alert_contact: AlertContact) -> Page {
+    let secret = alert_contact.secret.clone();
+
     inertia::render(
         "alert-contacts/Edit",
-        props! { contact => alert_contact, telegram_ready => telegram_ready() },
+        props! { contact => alert_contact, secret, telegram_ready => telegram_ready() },
     )
 }
 
@@ -118,7 +128,8 @@ pub async fn update(
     Valid(form): Valid<AlertContactForm>,
 ) -> laravel::Result<Redirect> {
     form.check_target()?;
-    update!(alert_contact { ..form }).await?;
+    let secret = form.webhook_secret(alert_contact.secret.clone());
+    update!(alert_contact { secret: secret, ..form }).await?;
 
     Ok(redirect!(index))
 }

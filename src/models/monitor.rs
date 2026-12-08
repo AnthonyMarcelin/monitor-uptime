@@ -84,6 +84,8 @@ pub struct Monitor {
     pub domain_error: Option<String>,
     pub domain_checked_at: Option<Timestamp>,
     pub domain_reminded_days: Option<i16>,
+    pub repository: Option<String>,
+    pub agent_notes: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

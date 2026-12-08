@@ -1,7 +1,7 @@
 use app::jobs::CheckMonitor;
 use app::models::{AlertContact, AlertKind, Monitor, User};
 use app::notifications::{
-    ExpiryKind, ExpiryReminder, Hook, HookRoute, MonitorDown, MonitorUp, TestAlert, WebhookEvent,
+    AgentContext, ExpiryKind, ExpiryReminder, Hook, HookRoute, MonitorDown, MonitorUp, TestAlert, WebhookEvent,
 };
 use laravel::http::{Method, client};
 use laravel::model::create;
@@ -34,6 +34,19 @@ fn down(cause: &str) -> MonitorDown {
         link: "http://localhost:8000/monitors/1".to_string(),
         cause: Some(cause.to_string()),
         started_at: "2026-12-07T10:00:00Z".parse().expect("a valid timestamp"),
+        agent: agent(),
+    }
+}
+
+fn agent() -> AgentContext {
+    AgentContext {
+        incident_id: Some(1),
+        monitor_id: 1,
+        repository: None,
+        agent_notes: None,
+        api_url: "http://localhost:8000/api/monitors/1".to_string(),
+        failed_check: None,
+        recent_checks: Vec::new(),
     }
 }
 
@@ -136,7 +149,10 @@ async fn each_kind_gets_its_own_route(_app: Application) -> laravel::Result<()> 
     assert_eq!(route(&telegram), Some(HookRoute::Telegram("42".to_string())));
     assert_eq!(
         route(&webhook),
-        Some(HookRoute::Webhook("https://n8n.example.com/hook".to_string()))
+        Some(HookRoute::Webhook {
+            url: "https://n8n.example.com/hook".to_string(),
+            secret: None,
+        })
     );
     assert!(Receives::<Slack>::route(&slack).is_some());
     assert!(Receives::<Slack>::route(&discord).is_none());
@@ -215,6 +231,7 @@ async fn up_and_test_messages_say_what_happened(_app: Application) -> laravel::R
             monitor_url: "https://shop.example.com".to_string(),
             link: "http://localhost:8000/monitors/1".to_string(),
             downtime_seconds: 3900,
+            agent: agent(),
         })
         .await?;
     notification::to(&webhook).send(TestAlert).await?;

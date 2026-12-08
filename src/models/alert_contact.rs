@@ -24,6 +24,8 @@ pub struct AlertContact {
     pub target: String,
     #[default]
     pub enabled: bool,
+    #[serde(skip)]
+    pub secret: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
