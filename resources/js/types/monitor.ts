@@ -28,6 +28,8 @@ export type Monitor = {
     check_domain: boolean;
     domain_expires_at: string | null;
     domain_error: string | null;
+    repository: string | null;
+    agent_notes: string | null;
 };
 
 export type MonitorKind = 'http' | 'heartbeat' | 'port' | 'ping' | 'dns';

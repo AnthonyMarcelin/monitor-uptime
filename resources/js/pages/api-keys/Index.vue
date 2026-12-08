@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, nextTick, onUnmounted, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
+import { useCopy } from '../../composables/useCopy';
 import AppLayout from '../../layouts/AppLayout.vue';
 import { formatDate, formatTimeOrDateTime } from '../../lib/format';
 import type { ApiKey, NewApiKey } from '../../types/api-key';
@@ -22,47 +23,7 @@ function createKey() {
     });
 }
 
-const copied = ref<boolean | null>(null);
-let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-
-async function copyToken() {
-    const element = document.getElementById('new-token');
-
-    if (!element) {
-        return;
-    }
-
-    try {
-        await navigator.clipboard.writeText(element.textContent ?? '');
-        copied.value = true;
-    } catch {
-        window.getSelection()?.selectAllChildren(element);
-        copied.value = false;
-    }
-
-    clearTimeout(copiedTimer);
-    copiedTimer = setTimeout(() => (copied.value = null), 4000);
-}
-
-const copyLabel = computed(() => {
-    if (copied.value === null) {
-        return 'Copy';
-    }
-
-    return copied.value ? 'Copied' : 'Selected';
-});
-
-const copyAnnouncement = computed(() => {
-    if (copied.value === null) {
-        return '';
-    }
-
-    return copied.value
-        ? 'Copied to clipboard'
-        : 'The browser blocked copying. The key is selected: press Ctrl+C or Cmd+C.';
-});
-
-onUnmounted(() => clearTimeout(copiedTimer));
+const { copied, copy: copyToken, label: copyLabel, announcement: copyAnnouncement } = useCopy('new-token');
 
 const confirmingId = ref<number | null>(null);
 const revokingId = ref<number | null>(null);

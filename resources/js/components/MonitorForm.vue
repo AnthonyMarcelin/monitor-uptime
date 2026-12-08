@@ -35,6 +35,8 @@ const form = useForm({
     required_keyword: props.monitor?.required_keyword ?? '',
     forbidden_keyword: props.monitor?.forbidden_keyword ?? '',
     min_body_bytes: props.monitor?.min_body_bytes ?? '',
+    repository: props.monitor?.repository ?? '',
+    agent_notes: props.monitor?.agent_notes ?? '',
     alert_contact_ids:
         props.alertContactIds ?? props.contacts.filter((contact) => contact.enabled).map((contact) => contact.id),
 });
@@ -721,6 +723,71 @@ function submit() {
                 >
                 to hear about downtime.
             </p>
+        </fieldset>
+
+        <fieldset class="space-y-5 border-t border-zinc-200 p-6 dark:border-zinc-800">
+            <legend class="sr-only">Agent</legend>
+            <div>
+                <h2 class="text-sm font-semibold" aria-hidden="true">Agent</h2>
+                <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                    Sent with each down and up alert to webhook contacts, so an agent knows where to look.
+                </p>
+            </div>
+
+            <div>
+                <label for="repository" class="block text-sm font-medium">
+                    Repository <span class="font-normal text-zinc-500">(optional)</span>
+                </label>
+                <input
+                    id="repository"
+                    v-model="form.repository"
+                    type="text"
+                    placeholder="owner/name"
+                    autocomplete="off"
+                    spellcheck="false"
+                    :aria-invalid="form.errors.repository ? 'true' : undefined"
+                    aria-describedby="repository-help"
+                    class="field font-mono"
+                    :class="{ 'field-invalid': form.errors.repository }"
+                />
+                <p
+                    id="repository-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.repository ? 'text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{ form.errors.repository ?? 'The code behind this site, as owner/name. Not a full URL.' }}
+                </p>
+            </div>
+
+            <div>
+                <label for="agent_notes" class="block text-sm font-medium">
+                    Notes for the agent <span class="font-normal text-zinc-500">(optional)</span>
+                </label>
+                <textarea
+                    id="agent_notes"
+                    v-model="form.agent_notes"
+                    rows="4"
+                    placeholder="Deployed with Forge. Errors go to the Sentry project shop. The queue worker often stalls."
+                    :aria-invalid="form.errors.agent_notes ? 'true' : undefined"
+                    aria-describedby="agent_notes-help"
+                    class="field h-auto resize-y py-2 leading-6"
+                    :class="{ 'field-invalid': form.errors.agent_notes }"
+                />
+                <p
+                    id="agent_notes-help"
+                    class="mt-2 text-sm"
+                    :class="
+                        form.errors.agent_notes ? 'text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400'
+                    "
+                >
+                    {{
+                        form.errors.agent_notes ??
+                        'Where it runs, where the logs are, what to check first. Never put secrets here.'
+                    }}
+                </p>
+            </div>
         </fieldset>
 
         <div class="flex justify-end gap-3 border-t border-zinc-200 px-6 py-4 dark:border-zinc-800">
