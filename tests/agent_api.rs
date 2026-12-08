@@ -83,6 +83,7 @@ async fn a_new_key_is_shown_once_and_only_its_hash_is_stored(app: Application) -
         .acting_as(&user)
         .await
         .assert_inertia()
+        .component("api-keys/Index")
         .missing_flash("new_key");
 
     Ok(())

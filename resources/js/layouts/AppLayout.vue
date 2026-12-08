@@ -106,6 +106,17 @@ onUnmounted(() => {
                     >
                         Maintenance
                     </Link>
+                    <Link
+                        href="/api-keys"
+                        class="focus-ring rounded-sm transition-colors duration-150"
+                        :class="
+                            $page.url.startsWith('/api-keys')
+                                ? 'font-medium text-zinc-900 dark:text-zinc-100'
+                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                        "
+                    >
+                        API keys
+                    </Link>
                 </nav>
 
                 <Link
