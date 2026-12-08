@@ -2,25 +2,41 @@
 
 A self-hosted uptime monitor. The goal is full feature parity with UptimeRobot, paid tiers included: every feature unlocked, no limits on monitors, intervals or history, and no upsell anywhere in the UI.
 
-> **Status:** early development. Monitors can be created, listed, edited and deleted, but nothing checks them yet. HTTP checks come next.
-
 ## Features
 
-### Available
+### Monitoring
+
+- HTTP, TCP port, ping, DNS and heartbeat (cron) monitors
+- Checks every 30 s to 24 h, with timeout, accepted status codes and redirect handling
+- False-positive guards: required keyword, forbidden keyword, minimum body size
+- Confirmation retries before a monitor is marked down
+- Check history with latency, incidents with their cause, checks kept 90 days
+- SSL certificate and domain name expiry, checked daily, with reminders
+- Maintenance windows that pause checks
+
+### Pages
+
+- Dashboard and monitor list with 24 h bars, uptime, search, status filter, sort, groups and bulk actions
+- Monitor page with current status, uptime and MTBF over 24 h, 7 days, 30 days or a custom range, a response time chart and incidents
+- One public status page per client
+- Light and dark mode, following the system setting
+
+### Alerts
+
+- Email, [ntfy](https://ntfy.sh), Slack, Discord, Telegram and webhook contacts, attached per monitor
+- Down, up, expiry and test alerts
+
+### Agent integration
+
+- API keys and a read-only REST API
+- Per-monitor `repository` and `agent_notes` to guide an investigating agent
+- Signed webhook alerts with incident context
+- An MCP endpoint exposing monitors and incidents
+
+### Account
 
 - Single admin account, created from the command line (no public sign-up)
 - Login with rate limiting (5 attempts per minute), "keep me signed in", logout
-- Monitors: name, URL, check interval (30 s to 24 h), timeout, accepted status code range, follow redirects
-- Monitor list with an empty state and inline delete confirmation
-- Light and dark mode, following the system setting
-
-### Roadmap
-
-1. **MVP:** HTTP checks with false-positive guards (required keyword, forbidden keyword, minimum body size), confirmation retries before marking a monitor down, check history with latency, incidents with their cause, uptime over selectable periods, dashboard, monitor detail page with a latency chart
-2. **Alerts:** email and [ntfy](https://ntfy.sh) when a monitor goes down or comes back up
-3. **Expirations:** SSL certificate and domain name
-4. **Status pages:** one public page per client
-5. **UptimeRobot parity:** more monitor types (keyword, ping, port, heartbeat, DNS), maintenance windows, monitor groups, bulk actions, more alert channels (Slack, Discord, Telegram, webhook), long history
 
 SMS alerts are out of scope for now.
 
@@ -83,12 +99,81 @@ npm run dev
 
 Then open http://localhost:8000 and log in.
 
+## Production
+
+The production stack is one Docker image, run as four services by `docker-compose.prod.yml`: migrations (once, at start), the web app on port 8090, the queue worker and the scheduler, plus PostgreSQL.
+
+Build the image:
+
+```bash
+docker build -t monitor-uptime .
+```
+
+Create `.env.production` from the example:
+
+```bash
+cp .env.production.example .env.production
+```
+
+Generate an application key and paste it into `APP_KEY`:
+
+```bash
+docker run --rm monitor-uptime ./monitor-uptime key:generate --show
+```
+
+Then set a PostgreSQL password in both `POSTGRES_PASSWORD` and `DATABASE_URL`, and `APP_URL` to the public address. Optional settings:
+
+- Email alerts: `MAIL_MAILER` and its credentials (for example `resend` with `RESEND_API_KEY`), `MAIL_FROM_ADDRESS`
+- Telegram alerts: `TELEGRAM_BOT_TOKEN`
+
+Start the stack:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Create the admin account:
+
+```bash
+docker compose -f docker-compose.prod.yml exec app ./monitor-uptime user:create
+```
+
+## Agent integration
+
+The goal: when a site goes down, an agent outside the app investigates and proposes a fix. monitor-uptime provides the trigger and the context; the agent and its orchestration (n8n, a GitHub Action running Claude Code, Codex...) are yours.
+
+### API
+
+Create a key under **API keys**. Every request sends it as a bearer token:
+
+```bash
+curl -H "Authorization: Bearer $MONITOR_UPTIME_KEY" https://uptime.example.com/api/monitors
+```
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/monitors` | All monitors with their status |
+| `GET /api/monitors/{id}` | One monitor with its agent context and open incident |
+| `GET /api/incidents?open=true` | Incidents, optionally only open ones |
+
+The API is read-only.
+
+### MCP
+
+`POST /api/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over Streamable HTTP, behind the same bearer token. Its read-only tools: `list_monitors`, `get_monitor` and `list_incidents`.
+
+### Webhook alerts
+
+Attach a webhook alert contact to the monitors the agent should watch. On down and up, it receives a JSON payload with an `agent` object: stable incident id, `repository`, `agent_notes`, the failed check, the latest checks and the API link for the monitor.
+
+Each webhook contact has a signing secret, shown on its edit page. The request carries `X-Monitor-Uptime-Signature: sha256=<hex>`, the HMAC-SHA256 of the raw body with that secret. Verify it before trusting the payload.
+
 ## Development
 
 Run the test suite (it needs the PostgreSQL container):
 
 ```bash
-cargo test
+cargo test --no-fail-fast
 ```
 
 Check formatting and lints before committing:
