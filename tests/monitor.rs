@@ -12,7 +12,7 @@ async fn a_monitor_is_created_with_database_defaults(_app: Application) -> larav
 
     assert!(monitor.id > 0);
     assert_eq!(monitor.name, "Example");
-    assert_eq!(monitor.url, "https://example.com");
+    assert_eq!(monitor.url.as_deref(), Some("https://example.com"));
     assert_eq!(monitor.interval_seconds, 300);
     assert_eq!(monitor.timeout_seconds, 30);
     assert_eq!(monitor.status_code_min, 200);

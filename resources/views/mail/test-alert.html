@@ -1,0 +1,6 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>Test alert</h1>
+    <p>This is a test from monitor-uptime. Alerts for {{ contact_name }} will arrive at this address.</p>
+{% endblock %}

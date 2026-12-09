@@ -29,7 +29,9 @@ function submit() {
             </div>
 
             <h1 class="text-2xl font-semibold tracking-tight">Log in</h1>
-            <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">Use the account created with <code class="font-mono text-[0.8125rem]">user:create</code>.</p>
+            <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+                Use the account created with <code class="font-mono text-[0.8125rem]">user:create</code>.
+            </p>
 
             <form class="mt-8 space-y-5" novalidate @submit.prevent="submit">
                 <div>
@@ -64,7 +66,11 @@ function submit() {
                         class="field"
                         :class="{ 'field-invalid': form.errors.password }"
                     />
-                    <p v-if="form.errors.password" id="password-error" class="mt-2 text-sm text-red-700 dark:text-red-400">
+                    <p
+                        v-if="form.errors.password"
+                        id="password-error"
+                        class="mt-2 text-sm text-red-700 dark:text-red-400"
+                    >
                         {{ form.errors.password }}
                     </p>
                 </div>
@@ -89,17 +95,3 @@ function submit() {
         </div>
     </main>
 </template>
-
-<style scoped>
-@reference '../../../css/app.css';
-
-.field {
-    @apply mt-2 block h-10 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-900 caret-emerald-600 shadow-xs transition-colors duration-150 outline-none;
-    @apply focus:border-emerald-600 focus:ring-3 focus:ring-emerald-600/20;
-    @apply dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:caret-emerald-400 dark:focus:border-emerald-500 dark:focus:ring-emerald-500/25;
-}
-
-.field-invalid {
-    @apply border-red-600 focus:border-red-600 focus:ring-red-600/20 dark:border-red-500 dark:focus:border-red-500 dark:focus:ring-red-500/25;
-}
-</style>

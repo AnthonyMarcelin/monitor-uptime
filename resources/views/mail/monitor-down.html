@@ -1,0 +1,16 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ monitor_name }} is down</h1>
+    <p>{{ monitor_url }} failed its checks and is now marked down.</p>
+
+    {% call mail.panel() %}
+        <strong>Cause</strong><br>
+        {{ cause }}<br><br>
+        <strong>Since</strong><br>
+        {{ started_at }}
+    {% endcall %}
+
+    {{ mail.button("View monitor", link) }}
+{% endblock %}

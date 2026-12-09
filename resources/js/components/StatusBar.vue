@@ -1,0 +1,50 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+
+import { formatRange, formatUptime } from '../lib/format';
+import type { Bar, BarStatus } from '../types/monitor';
+
+const props = defineProps<{ bars: Bar[]; uptime: number | null; label: string }>();
+
+const colors: Record<BarStatus, string> = {
+    up: 'bg-emerald-500',
+    down: 'bg-red-600',
+    no_data: 'bg-zinc-200 dark:bg-zinc-700',
+};
+
+const labels: Record<BarStatus, string> = {
+    up: 'Up',
+    down: 'Down',
+    no_data: 'No data',
+};
+
+const uptimeLabel = computed(() => formatUptime(props.uptime));
+
+function tooltip(bar: Bar): string {
+    const parts = [formatRange(bar), labels[bar.status]];
+
+    if (bar.latency_ms !== null) {
+        parts.push(`${bar.latency_ms} ms`);
+    }
+
+    return parts.join(' · ');
+}
+</script>
+
+<template>
+    <div>
+        <span class="sr-only">{{ label }}: {{ uptimeLabel }} up</span>
+        <div class="flex h-6 gap-px" aria-hidden="true">
+            <span
+                v-for="bar in bars"
+                :key="bar.starts_at"
+                class="flex-1 rounded-[1px]"
+                :class="colors[bar.status]"
+                :title="tooltip(bar)"
+            />
+        </div>
+        <div class="mt-1 text-xs text-zinc-600 tabular-nums dark:text-zinc-400" aria-hidden="true">
+            {{ uptimeLabel }}
+        </div>
+    </div>
+</template>

@@ -14,12 +14,14 @@ async fn create_account() -> laravel::Result<User> {
 fn valid_form() -> Vec<(&'static str, &'static str)> {
     vec![
         ("name", "Example"),
+        ("kind", "http"),
         ("url", "https://example.com"),
         ("interval_seconds", "60"),
         ("timeout_seconds", "10"),
         ("status_code_min", "200"),
         ("status_code_max", "399"),
         ("follow_redirects", "true"),
+        ("down_confirmations", "3"),
     ]
 }
 
@@ -76,12 +78,13 @@ async fn a_monitor_is_created_from_the_form(app: Application) -> laravel::Result
 
     let monitor = &monitors[0];
     assert_eq!(monitor.name, "Example");
-    assert_eq!(monitor.url, "https://example.com");
+    assert_eq!(monitor.url.as_deref(), Some("https://example.com"));
     assert_eq!(monitor.interval_seconds, 60);
     assert_eq!(monitor.timeout_seconds, 10);
     assert_eq!(monitor.status_code_min, 200);
     assert_eq!(monitor.status_code_max, 399);
     assert!(monitor.follow_redirects);
+    assert_eq!(monitor.down_confirmations, 3);
 
     Ok(())
 }
@@ -131,6 +134,9 @@ async fn invalid_values_are_rejected(app: Application) -> laravel::Result<()> {
         ("status_code_min", "99"),
         ("status_code_max", "600"),
         ("status_code_max", "199"),
+        ("down_confirmations", ""),
+        ("down_confirmations", "0"),
+        ("down_confirmations", "6"),
     ];
 
     for (field, value) in cases {
@@ -171,6 +177,35 @@ async fn the_timeout_cannot_exceed_the_interval(app: Application) -> laravel::Re
     Ok(())
 }
 
+#[laravel::test]
+async fn error_messages_use_readable_labels(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let form: Vec<_> = valid_form()
+        .into_iter()
+        .map(|(name, value)| match name {
+            "url" => (name, ""),
+            "timeout_seconds" => (name, "61"),
+            "status_code_min" => (name, "500"),
+            "status_code_max" => (name, "200"),
+            _ => (name, value),
+        })
+        .collect();
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .from("/monitors/create")
+        .form(form)
+        .await
+        .assert_invalid_messages(&[
+            ("url", "The URL field"),
+            ("timeout_seconds", "The timeout field"),
+            ("status_code_max", "The maximum status code field"),
+            ("status_code_max", "500"),
+        ]);
+
+    Ok(())
+}
+
 async fn create_monitor() -> laravel::Result<Monitor> {
     create!(Monitor {
         name: "Old name",
@@ -192,7 +227,7 @@ async fn a_monitor_is_updated_from_the_form(app: Application) -> laravel::Result
 
     let updated = Monitor::find_or_fail(monitor.id).await?;
     assert_eq!(updated.name, "Example");
-    assert_eq!(updated.url, "https://example.com");
+    assert_eq!(updated.url.as_deref(), Some("https://example.com"));
     assert_eq!(updated.interval_seconds, 60);
     assert_eq!(updated.timeout_seconds, 10);
     assert_eq!(updated.status_code_max, 399);
@@ -215,7 +250,7 @@ async fn an_invalid_update_leaves_the_monitor_unchanged(app: Application) -> lar
 
     let stored = Monitor::find_or_fail(monitor.id).await?;
     assert_eq!(stored.name, "Old name");
-    assert_eq!(stored.url, "https://old.example.com");
+    assert_eq!(stored.url.as_deref(), Some("https://old.example.com"));
 
     Ok(())
 }
@@ -279,7 +314,8 @@ async fn the_create_form_is_shown(app: Application) -> laravel::Result<()> {
         .acting_as(&user)
         .await
         .assert_ok()
-        .assert_inertia();
+        .assert_inertia()
+        .component("monitors/Create");
 
     Ok(())
 }
@@ -293,6 +329,7 @@ async fn the_edit_form_holds_the_monitor(app: Application) -> laravel::Result<()
         .acting_as(&user)
         .await
         .assert_inertia()
+        .component("monitors/Edit")
         .equals("monitor.id", monitor.id)
         .equals("monitor.name", "Old name")
         .equals("monitor.url", "https://old.example.com");
@@ -317,6 +354,117 @@ async fn guests_cannot_see_the_forms(app: Application) -> laravel::Result<()> {
     app.get(format!("/monitors/{}/edit", monitor.id))
         .await
         .assert_redirect_to("/login");
+
+    Ok(())
+}
+
+fn form_with_guards<'a>(required: &'a str, forbidden: &'a str, min_bytes: &'a str) -> Vec<(&'a str, &'a str)> {
+    let mut form = valid_form();
+    form.push(("required_keyword", required));
+    form.push(("forbidden_keyword", forbidden));
+    form.push(("min_body_bytes", min_bytes));
+    form
+}
+
+#[laravel::test]
+async fn content_guards_are_saved_from_the_form(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .form(form_with_guards("Add to cart", "Fatal error", "500"))
+        .await
+        .assert_redirect_to("/monitors");
+
+    let monitor = Monitor::query().first().await?.expect("a monitor was created");
+    assert_eq!(monitor.required_keyword.as_deref(), Some("Add to cart"));
+    assert_eq!(monitor.forbidden_keyword.as_deref(), Some("Fatal error"));
+    assert_eq!(monitor.min_body_bytes, Some(500));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn empty_content_guards_are_saved_as_null(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .form(form_with_guards("", "  ", ""))
+        .await
+        .assert_redirect_to("/monitors");
+
+    let monitor = Monitor::query().first().await?.expect("a monitor was created");
+    assert_eq!(monitor.required_keyword, None);
+    assert_eq!(monitor.forbidden_keyword, None);
+    assert_eq!(monitor.min_body_bytes, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn invalid_content_guards_are_rejected(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let too_long = "x".repeat(256);
+
+    let cases = [
+        ("required_keyword", form_with_guards(&too_long, "", "")),
+        ("forbidden_keyword", form_with_guards("", &too_long, "")),
+        ("min_body_bytes", form_with_guards("", "", "0")),
+        ("min_body_bytes", form_with_guards("", "", "10485761")),
+    ];
+
+    for (field, form) in cases {
+        app.post("/monitors")
+            .acting_as(&user)
+            .from("/monitors/create")
+            .form(form)
+            .await
+            .assert_redirect_back_with_errors(&[field]);
+    }
+
+    assert!(Monitor::all().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_content_guard_is_cleared_on_edit(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let monitor = create!(Monitor {
+        name: "Shop",
+        url: "https://example.com",
+        required_keyword: Some("Add to cart"),
+        min_body_bytes: Some(500),
+    })
+    .await?;
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .form(form_with_guards("", "", ""))
+        .await
+        .assert_redirect_to("/monitors");
+
+    let updated = Monitor::find_or_fail(monitor.id).await?;
+    assert_eq!(updated.required_keyword, None);
+    assert_eq!(updated.min_body_bytes, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn down_confirmations_are_saved_from_the_form(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+    let monitor = create_monitor().await?;
+    assert_eq!(monitor.down_confirmations, 2);
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .form(form_with("down_confirmations", "5"))
+        .await
+        .assert_redirect_to("/monitors");
+
+    assert_eq!(Monitor::find_or_fail(monitor.id).await?.down_confirmations, 5);
 
     Ok(())
 }
