@@ -31,7 +31,7 @@ A self-hosted uptime monitor. The goal is full feature parity with UptimeRobot, 
 - API keys and a read-only REST API
 - Per-monitor `repository` and `agent_notes` to guide an investigating agent
 - Signed webhook alerts with incident context
-- An MCP endpoint exposing monitors and incidents
+- An MCP endpoint exposing monitors and incidents, and creating, editing, pausing and resuming monitors with a key that allows changes
 
 ### Account
 
@@ -160,7 +160,13 @@ The API is read-only.
 
 ### MCP
 
-`POST /api/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over Streamable HTTP, behind the same bearer token. Its read-only tools: `list_monitors`, `get_monitor` and `list_incidents`.
+`POST /api/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over Streamable HTTP, behind the same bearer token. Its read tools: `list_monitors`, `get_monitor`, `list_incidents`, `list_alert_contacts` and `list_monitor_groups`. A key created with "Allow changes" also gets `create_monitor` (only a name and a target are needed, the rest takes the web form defaults), `update_monitor` (only the fields passed change), `pause_monitor` and `resume_monitor`. Monitors cannot be deleted through MCP.
+
+To connect Claude Code:
+
+```bash
+claude mcp add --transport http monitor-uptime https://uptime.example.com/api/mcp --header "Authorization: Bearer mu_..."
+```
 
 ### Webhook alerts
 

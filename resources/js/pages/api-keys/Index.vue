@@ -14,7 +14,7 @@ defineProps<{ keys: ApiKey[] }>();
 const page = usePage();
 const newKey = computed(() => page.flash.new_key as NewApiKey | undefined);
 
-const createForm = useForm({ name: '' });
+const createForm = useForm({ name: '', can_write: false });
 
 function createKey() {
     createForm.post('/api-keys', {
@@ -68,7 +68,8 @@ function lastUsedLabel(key: ApiKey): string {
     </h1>
 
     <p class="mt-1.5 max-w-xl text-sm text-zinc-600 dark:text-zinc-400">
-        Give an agent or a script read access to monitors and incidents through the API. Send the key as a Bearer token:
+        Give an agent or a script access to monitors and incidents through the API and the MCP server at
+        <code class="font-mono text-[0.8125rem]">/api/mcp</code>. Send the key as a Bearer token:
         <code class="font-mono text-[0.8125rem]">Authorization: Bearer mu_…</code>
     </p>
 
@@ -101,7 +102,11 @@ function lastUsedLabel(key: ApiKey): string {
         </p>
     </section>
 
-    <form class="mt-6 flex max-w-xl flex-col gap-2 sm:flex-row sm:items-start" novalidate @submit.prevent="createKey">
+    <form
+        class="mt-6 flex max-w-xl flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start"
+        novalidate
+        @submit.prevent="createKey"
+    >
         <div class="flex-1">
             <label for="name" class="sr-only">New key name</label>
             <input
@@ -122,6 +127,15 @@ function lastUsedLabel(key: ApiKey): string {
         <button type="submit" class="btn btn-primary h-10" :disabled="createForm.processing">
             {{ createForm.processing ? 'Creating…' : 'Create key' }}
         </button>
+        <label class="flex items-start gap-2 text-sm sm:basis-full">
+            <input v-model="createForm.can_write" type="checkbox" class="mt-0.5 size-4 accent-emerald-600" />
+            <span>
+                <span class="font-medium">Allow changes</span>
+                <span class="block text-zinc-600 dark:text-zinc-400">
+                    Lets an agent create, edit, pause and resume monitors. It can never delete them.
+                </span>
+            </span>
+        </label>
     </form>
 
     <div
@@ -143,7 +157,8 @@ function lastUsedLabel(key: ApiKey): string {
                 <div class="min-w-0 flex-1">
                     <div class="truncate font-medium">{{ key.name }}</div>
                     <div class="text-[0.8125rem] text-zinc-600 tabular-nums dark:text-zinc-400">
-                        Created {{ formatDate(key.created_at) }} · {{ lastUsedLabel(key) }}
+                        {{ key.can_write ? 'Read and write' : 'Read only' }} · Created
+                        {{ formatDate(key.created_at) }} · {{ lastUsedLabel(key) }}
                     </div>
                 </div>
 

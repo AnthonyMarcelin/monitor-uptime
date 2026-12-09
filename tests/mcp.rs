@@ -1,10 +1,11 @@
-use app::models::{ApiKey, Check, Incident, Monitor, MonitorStatus, User};
+use app::models::{AlertContact, AlertKind, ApiKey, Check, Incident, Monitor, MonitorStatus, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
 const TOKEN: &str = "mu_mcp_test";
+const WRITE_TOKEN: &str = "mu_mcp_write";
 
 async fn create_key() -> laravel::Result<()> {
     let user = create!(User {
@@ -19,8 +20,25 @@ async fn create_key() -> laravel::Result<()> {
         token_hash: ApiKey::hash(TOKEN),
     })
     .await?;
+    create!(ApiKey {
+        user_id: user.id,
+        name: "Claude with changes",
+        token_hash: ApiKey::hash(WRITE_TOKEN),
+        can_write: true,
+    })
+    .await?;
 
     Ok(())
+}
+
+async fn contact(name: &str, enabled: bool) -> laravel::Result<AlertContact> {
+    create!(AlertContact {
+        name: name,
+        kind: AlertKind::Email,
+        target: "anthony@example.com",
+        enabled: enabled,
+    })
+    .await
 }
 
 async fn create_down_shop() -> laravel::Result<Monitor> {
@@ -139,7 +157,7 @@ async fn modern_clients_can_discover_the_server(app: Application) -> laravel::Re
 }
 
 #[laravel::test]
-async fn the_three_read_only_tools_are_listed(app: Application) -> laravel::Result<()> {
+async fn read_and_write_tools_are_listed(app: Application) -> laravel::Result<()> {
     create_key().await?;
 
     let response = app
@@ -155,7 +173,21 @@ async fn the_three_read_only_tools_are_listed(app: Application) -> laravel::Resu
         .map(|tool| tool["name"].as_str().unwrap_or_default())
         .collect();
 
-    assert_eq!(names, ["list_monitors", "get_monitor", "list_incidents"]);
+    assert_eq!(
+        names,
+        [
+            "list_monitors",
+            "get_monitor",
+            "list_incidents",
+            "list_alert_contacts",
+            "list_monitor_groups",
+            "create_monitor",
+            "update_monitor",
+            "pause_monitor",
+            "resume_monitor",
+        ]
+    );
+    assert_eq!(body["result"]["tools"][5]["annotations"]["readOnlyHint"], false);
     assert_eq!(body["result"]["tools"][1]["inputSchema"]["required"], json!(["id"]));
     assert_eq!(body["result"]["tools"][0]["annotations"]["readOnlyHint"], true);
 
@@ -314,6 +346,167 @@ async fn the_endpoint_offers_no_event_stream(app: Application) -> laravel::Resul
     create_key().await?;
 
     app.get("/api/mcp").token(TOKEN).await.assert_status(405);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_read_only_key_cannot_change_monitors(app: Application) -> laravel::Result<()> {
+    create_key().await?;
+
+    let response = app
+        .post("/api/mcp")
+        .token(TOKEN)
+        .json(call(
+            "create_monitor",
+            json!({ "name": "Acme", "url": "https://acme.example.com" }),
+        ))
+        .await;
+    let body = response.json();
+
+    assert_eq!(body["result"]["isError"], true);
+    assert!(
+        body["result"]["content"][0]["text"]
+            .as_str()
+            .is_some_and(|text| text.contains("read-only"))
+    );
+    assert!(Monitor::all().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn create_monitor_fills_the_form_defaults(app: Application) -> laravel::Result<()> {
+    create_key().await?;
+    let anthony = contact("Anthony", true).await?;
+    contact("Old address", false).await?;
+
+    let response = app
+        .post("/api/mcp")
+        .token(WRITE_TOKEN)
+        .json(call(
+            "create_monitor",
+            json!({ "name": "Acme shop", "url": "https://acme.example.com", "required_keyword": "" }),
+        ))
+        .await;
+    let body = response.json();
+
+    assert_eq!(body["result"]["isError"], false);
+    assert_eq!(body["result"]["structuredContent"]["name"], "Acme shop");
+    let monitors = Monitor::all().await?;
+    assert_eq!(monitors.len(), 1);
+    let monitor = &monitors[0];
+    assert_eq!(monitor.url.as_deref(), Some("https://acme.example.com"));
+    assert_eq!(monitor.interval_seconds, 300);
+    assert_eq!(monitor.timeout_seconds, 30);
+    assert_eq!((monitor.status_code_min, monitor.status_code_max), (200, 299));
+    assert!(monitor.follow_redirects && monitor.check_ssl && monitor.check_domain);
+    assert_eq!(monitor.down_confirmations, 2);
+    assert_eq!(monitor.required_keyword, None);
+    let contacts: Vec<u64> = monitor.alert_contacts().get().await?.iter().map(|c| c.id).collect();
+    assert_eq!(contacts, [anthony.id]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_invalid_monitor_is_refused_with_the_reasons(app: Application) -> laravel::Result<()> {
+    create_key().await?;
+
+    let response = app
+        .post("/api/mcp")
+        .token(WRITE_TOKEN)
+        .json(call(
+            "create_monitor",
+            json!({ "name": "Acme", "url": "not a url", "interval_seconds": 5 }),
+        ))
+        .await;
+    let body = response.json();
+    let text = body["result"]["content"][0]["text"].as_str().unwrap_or_default();
+
+    assert_eq!(body["result"]["isError"], true);
+    assert!(text.starts_with("The monitor is not valid."), "{text}");
+    assert!(text.contains("url") && text.contains("interval_seconds"), "{text}");
+    assert!(Monitor::all().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_monitor_changes_only_the_fields_passed(app: Application) -> laravel::Result<()> {
+    create_key().await?;
+    let monitor = create!(Monitor {
+        name: "Shop",
+        url: "https://shop.example.com",
+        required_keyword: "Add to cart",
+        forbidden_keyword: "Fatal error",
+    })
+    .await?;
+
+    let response = app
+        .post("/api/mcp")
+        .token(WRITE_TOKEN)
+        .json(call(
+            "update_monitor",
+            json!({ "id": monitor.id, "interval_seconds": 60, "forbidden_keyword": null }),
+        ))
+        .await;
+
+    assert_eq!(response.json()["result"]["isError"], false);
+    let monitor = Monitor::find_or_fail(monitor.id).await?;
+    assert_eq!(monitor.interval_seconds, 60);
+    assert_eq!(monitor.name, "Shop");
+    assert_eq!(monitor.url.as_deref(), Some("https://shop.example.com"));
+    assert_eq!(monitor.required_keyword.as_deref(), Some("Add to cart"));
+    assert_eq!(monitor.forbidden_keyword, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn monitors_can_be_paused_and_resumed(app: Application) -> laravel::Result<()> {
+    create_key().await?;
+    let monitor = create!(Monitor {
+        name: "Shop",
+        url: "https://shop.example.com",
+    })
+    .await?;
+
+    let paused = app
+        .post("/api/mcp")
+        .token(WRITE_TOKEN)
+        .json(call("pause_monitor", json!({ "id": monitor.id })))
+        .await;
+    assert_eq!(paused.json()["result"]["isError"], false);
+    assert!(Monitor::find_or_fail(monitor.id).await?.paused);
+
+    let resumed = app
+        .post("/api/mcp")
+        .token(WRITE_TOKEN)
+        .json(call("resume_monitor", json!({ "id": monitor.id })))
+        .await;
+    assert_eq!(resumed.json()["result"]["isError"], false);
+    assert!(!Monitor::find_or_fail(monitor.id).await?.paused);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn agents_can_list_alert_contacts(app: Application) -> laravel::Result<()> {
+    create_key().await?;
+    let anthony = contact("Anthony", true).await?;
+
+    let response = app
+        .post("/api/mcp")
+        .token(TOKEN)
+        .json(call("list_alert_contacts", json!({})))
+        .await;
+    let body = response.json();
+
+    assert_eq!(
+        body["result"]["structuredContent"]["alert_contacts"],
+        json!([{ "id": anthony.id, "name": "Anthony", "kind": "email", "enabled": true }])
+    );
 
     Ok(())
 }
