@@ -19,5 +19,6 @@ pub mod seeders;
 pub mod services;
 pub mod testing;
 pub mod uptime;
+pub mod weekly_report;
 
 pub use app::{configure, create};
