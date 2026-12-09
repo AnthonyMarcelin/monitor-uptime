@@ -218,6 +218,10 @@ impl Checker {
     }
 }
 
+fn contains_ignoring_case(body: &str, keyword: &str) -> bool {
+    body.to_lowercase().contains(&keyword.to_lowercase())
+}
+
 fn failure(monitor: &Monitor, code: i16, body: &str, body_bytes: usize) -> Option<String> {
     if !(monitor.status_code_min..=monitor.status_code_max).contains(&code) {
         return Some(format!(
@@ -227,13 +231,13 @@ fn failure(monitor: &Monitor, code: i16, body: &str, body_bytes: usize) -> Optio
     }
 
     if let Some(keyword) = &monitor.required_keyword
-        && !body.contains(keyword.as_str())
+        && !contains_ignoring_case(body, keyword)
     {
         return Some(format!("Keyword \"{keyword}\" not found"));
     }
 
     if let Some(keyword) = &monitor.forbidden_keyword
-        && body.contains(keyword.as_str())
+        && contains_ignoring_case(body, keyword)
     {
         return Some(format!("Forbidden keyword \"{keyword}\" found"));
     }

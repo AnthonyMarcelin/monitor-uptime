@@ -139,18 +139,37 @@ async fn a_present_required_keyword_is_up(app: Application) -> laravel::Result<(
 }
 
 #[laravel::test]
-async fn the_required_keyword_is_case_sensitive(app: Application) -> laravel::Result<()> {
-    let _http = client::fake().with("example.com", "<button>add to cart</button>");
+async fn the_required_keyword_ignores_case(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("example.com", "<h2 class=\"uppercase\">Saint-Laurent-Médoc</h2>");
     let monitor = create!(Monitor {
         name: "Shop",
         url: "https://example.com",
-        required_keyword: Some("Add to cart"),
+        required_keyword: Some("SAINT-LAURENT-MÉDOC"),
     })
     .await?;
 
     app.job(CheckMonitor { monitor }).await.assert_succeeded();
 
-    assert!(!only_check().await?.up);
+    assert!(only_check().await?.up);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_forbidden_keyword_ignores_case(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("example.com", "FATAL ERROR: out of memory");
+    let monitor = create!(Monitor {
+        name: "Shop",
+        url: "https://example.com",
+        forbidden_keyword: Some("Fatal error"),
+    })
+    .await?;
+
+    app.job(CheckMonitor { monitor }).await.assert_succeeded();
+
+    let check = only_check().await?;
+    assert!(!check.up);
+    assert_eq!(check.error.as_deref(), Some("Forbidden keyword \"Fatal error\" found"));
 
     Ok(())
 }
