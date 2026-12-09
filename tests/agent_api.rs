@@ -261,3 +261,24 @@ async fn open_incidents_can_be_listed_alone(app: Application) -> laravel::Result
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_key_can_be_allowed_to_make_changes(app: Application) -> laravel::Result<()> {
+    let user = create_account().await?;
+
+    app.post("/api-keys")
+        .acting_as(&user)
+        .json(serde_json::json!({ "name": "Claude", "can_write": true }))
+        .await;
+    app.post("/api-keys")
+        .acting_as(&user)
+        .json(serde_json::json!({ "name": "Reader" }))
+        .await;
+
+    let keys = ApiKey::query().order_by(ApiKey::name).get().await?;
+    assert_eq!(keys.len(), 2);
+    assert!(keys[0].can_write);
+    assert!(!keys[1].can_write);
+
+    Ok(())
+}

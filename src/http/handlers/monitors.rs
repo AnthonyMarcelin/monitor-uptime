@@ -238,6 +238,12 @@ pub async fn create() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    create_monitor(&form).await?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn create_monitor(form: &MonitorForm) -> laravel::Result<Monitor> {
     let (host, port) = form.monitor_address();
     let (dns_record_type, dns_expected) = form.monitor_dns();
     let monitor = create!(Monitor {
@@ -248,12 +254,12 @@ pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect>
         dns_expected: dns_expected,
         heartbeat_token: form.new_token(None),
         next_check_at: form.first_check_at(Timestamp::now()),
-        ..&form
+        ..form
     })
     .await?;
     monitor.alert_contacts().sync(&form.alert_contact_ids).await?;
 
-    Ok(redirect!(index))
+    Ok(monitor)
 }
 
 pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
@@ -274,6 +280,12 @@ pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
 }
 
 pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    update_monitor(&mut monitor, &form).await?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn update_monitor(monitor: &mut Monitor, form: &MonitorForm) -> laravel::Result<()> {
     let url = form.monitor_url();
     let ssl_target_changed = monitor.url != url || monitor.check_ssl != form.check_ssl;
     let domain_target_changed = monitor.url != url || monitor.check_domain != form.check_domain;
@@ -298,7 +310,7 @@ pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> la
         dns_expected: dns_expected,
         heartbeat_token: heartbeat_token,
         next_check_at: next_check_at,
-        ..&form
+        ..form
     })
     .await?;
 
@@ -324,7 +336,7 @@ pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> la
 
     monitor.alert_contacts().sync(&form.alert_contact_ids).await?;
 
-    Ok(redirect!(index))
+    Ok(())
 }
 
 pub async fn destroy(monitor: Monitor) -> laravel::Result<Redirect> {
@@ -391,7 +403,7 @@ pub async fn bulk(Valid(form): Valid<BulkForm>) -> laravel::Result<Redirect> {
     Ok(Redirect::back())
 }
 
-async fn resume(ids: &[u64], now: Timestamp) -> laravel::Result<()> {
+pub async fn resume(ids: &[u64], now: Timestamp) -> laravel::Result<()> {
     update!(
         Monitor::query().filter(Monitor::id.is_in(ids) & Monitor::kind.ne(MonitorKind::Heartbeat) & Monitor::paused.eq(true)) {
             paused: false,

@@ -10,6 +10,9 @@ use crate::models::{ApiKey, User};
 pub struct ApiKeyForm {
     #[validate(required, max_length(255))]
     name: String,
+
+    #[serde(default)]
+    can_write: bool,
 }
 
 impl ValidatesRequest for ApiKeyForm {
@@ -41,6 +44,7 @@ pub async fn store(
         user_id: user.id,
         name: name.as_str(),
         token_hash: ApiKey::hash(&token),
+        can_write: form.can_write,
     })
     .await?;
 

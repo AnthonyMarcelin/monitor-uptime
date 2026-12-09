@@ -617,7 +617,10 @@ function submit() {
                             : 'text-zinc-600 dark:text-zinc-400'
                     "
                 >
-                    {{ form.errors.required_keyword ?? 'Down if this text is missing from the page. Case-sensitive.' }}
+                    {{
+                        form.errors.required_keyword ??
+                        'Down if this text is missing from the page. Case does not matter.'
+                    }}
                 </p>
             </div>
 

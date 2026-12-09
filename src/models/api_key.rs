@@ -13,6 +13,8 @@ pub struct ApiKey {
     pub name: String,
     #[serde(skip)]
     pub token_hash: String,
+    #[default]
+    pub can_write: bool,
     pub last_used_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
