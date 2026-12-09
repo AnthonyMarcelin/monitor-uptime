@@ -1,0 +1,38 @@
+x-app: &app
+    image: ghcr.io/anthonymarcelin/monitor-uptime:${IMAGE_TAG:?Set IMAGE_TAG to a published image tag}
+    env_file: .env
+    restart: unless-stopped
+    networks:
+        - dokploy-network
+
+services:
+    migrate:
+        <<: *app
+        command: ['./monitor-uptime', 'migrate', '--force']
+        restart: 'no'
+
+    app:
+        <<: *app
+        expose:
+            - '8000'
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+
+    queue:
+        <<: *app
+        command: ['./monitor-uptime', 'queue:work']
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+
+    scheduler:
+        <<: *app
+        command: ['./monitor-uptime', 'schedule:work']
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+
+networks:
+    dokploy-network:
+        external: true
