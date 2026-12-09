@@ -2,7 +2,7 @@ use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
-use crate::config::services::Brevo;
+use crate::config::services::{Brevo, Proxies};
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::mail::brevo::BrevoTransport;
 use crate::models::User;
@@ -37,8 +37,10 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
-        .with_middleware(|middleware, _| {
-            middleware.trust_proxies(["10.0.1.0/24"]);
+        .with_middleware(|middleware, config| {
+            if let Err(error) = middleware.try_trust_proxies(config.section::<Proxies>().networks()) {
+                tracing::warn!("TRUSTED_PROXIES is invalid, no proxy is trusted: {error}");
+            }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);

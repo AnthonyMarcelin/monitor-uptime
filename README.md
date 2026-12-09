@@ -129,8 +129,7 @@ Then set a PostgreSQL password in both `POSTGRES_PASSWORD` and `DATABASE_URL`, a
   - `resend` with `RESEND_API_KEY`
   - `log` writes emails to the logs instead of sending them
 - Telegram alerts: `TELEGRAM_BOT_TOKEN`
-
-Behind a reverse proxy, the app only trusts `X-Forwarded-*` headers from the proxy network set in `src/app.rs` (`trust_proxies`, currently `10.0.1.0/24`, the Dokploy network). Change it to your proxy's network, or redirects fall back to `http://` and the browser blocks the login.
+- Reverse proxy: `TRUSTED_PROXIES`, a comma-separated list of the IP addresses or networks allowed to send `X-Forwarded-*` headers, or `*` for whichever proxy calls the app. It defaults to the private networks (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`), which covers a proxy in a Docker network such as Dokploy's Traefik. If your proxy is elsewhere, set it: otherwise redirects fall back to `http://` and the browser blocks the login.
 
 Start the stack:
 
