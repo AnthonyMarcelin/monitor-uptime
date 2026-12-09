@@ -7,6 +7,12 @@ pub struct Sentry {
 }
 
 #[derive(Debug, Clone, Section)]
+pub struct Brevo {
+    #[env("BREVO_API_KEY")]
+    pub api_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Section)]
 pub struct Telegram {
     #[env("TELEGRAM_BOT_TOKEN")]
     pub bot_token: Option<String>,

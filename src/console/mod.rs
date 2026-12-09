@@ -4,12 +4,13 @@ mod inspire;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, Weekday};
 
 use crate::jobs::{CheckCertificate, CheckDomain, CheckMonitor};
 use crate::maintenance::maintenance_ends;
 use crate::models::{Check, Monitor, MonitorKind};
 use crate::public_status::BAR_DAYS;
+use crate::weekly_report::send_weekly_report;
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -26,6 +27,11 @@ fn schedule(schedule: &mut Schedule) {
         .every_minute();
 
     schedule.call(prune_checks).name("prune-checks").daily();
+
+    schedule
+        .call(send_weekly_report)
+        .name("weekly-report")
+        .weekly_on(Weekday::Monday, "07:00");
 }
 
 const EXPIRY_CHECK_HOURS: i64 = 24;

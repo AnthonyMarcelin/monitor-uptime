@@ -1,0 +1,19 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Weekly uptime report</h1>
+    <p>{{ period }}: {{ incidents }} incident{% if incidents != 1 %}s{% endif %} across your monitors.</p>
+
+    {% call mail.panel() %}
+        {% for monitor in monitors %}
+            <strong>{{ monitor.name }}</strong><br>
+            {{ monitor.uptime }} uptime{% if monitor.incidents > 0 %}, {{ monitor.incidents }} incident{% if monitor.incidents != 1 %}s{% endif %}, {{ monitor.downtime }} down{% endif %}<br>
+            {% if not loop.last %}<br>{% endif %}
+        {% else %}
+            No monitors yet.
+        {% endfor %}
+    {% endcall %}
+
+    {{ mail.button("Open monitor-uptime", link) }}
+{% endblock %}

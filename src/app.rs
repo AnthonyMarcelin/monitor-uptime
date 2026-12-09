@@ -1,7 +1,10 @@
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
+use crate::config::services::Brevo;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::mail::brevo::BrevoTransport;
 use crate::models::User;
 use crate::routes;
 use crate::services::{Certificates, Checker};
@@ -12,9 +15,17 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
+        .with_config(|config, _| {
+            config.mail.add_mailer("brevo", MailerConfig::custom("brevo"));
+        })
         .with_services(|app| {
             app.instance(Checker::default());
             app.instance(Certificates::default());
+            app.mail().extend("brevo", async |app, _mailer| {
+                let api_key = app.config().section::<Brevo>().api_key.clone().unwrap_or_default();
+
+                Ok(BrevoTransport { api_key })
+            });
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

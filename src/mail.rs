@@ -1,4 +1,7 @@
 use laravel::mail::Mailable;
+use serde::Serialize;
+
+pub mod brevo;
 
 #[derive(Mailable)]
 #[mail(subject = "{monitor_name} is down", view = "mail.monitor-down")]
@@ -31,5 +34,22 @@ pub struct ExpiryReminderEmail {
     pub monitor_name: String,
     pub headline: String,
     pub expires_at: String,
+    pub link: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct WeeklyReportRow {
+    pub name: String,
+    pub uptime: String,
+    pub incidents: usize,
+    pub downtime: String,
+}
+
+#[derive(Clone, Mailable)]
+#[mail(subject = "Weekly uptime report", view = "mail.weekly-report")]
+pub struct WeeklyReportEmail {
+    pub period: String,
+    pub monitors: Vec<WeeklyReportRow>,
+    pub incidents: usize,
     pub link: String,
 }
