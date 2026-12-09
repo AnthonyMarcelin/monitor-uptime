@@ -8,7 +8,7 @@ A self-hosted uptime monitor. The goal is full feature parity with UptimeRobot, 
 
 - HTTP, TCP port, ping, DNS and heartbeat (cron) monitors
 - Checks every 30 s to 24 h, with timeout, accepted status codes and redirect handling
-- False-positive guards: required keyword, forbidden keyword, minimum body size
+- False-positive guards: required keyword, forbidden keyword (both case-insensitive), minimum body size
 - Confirmation retries before a monitor is marked down
 - Check history with latency, incidents with their cause, checks kept 90 days
 - SSL certificate and domain name expiry, checked daily, with reminders
@@ -25,6 +25,7 @@ A self-hosted uptime monitor. The goal is full feature parity with UptimeRobot, 
 
 - Email, [ntfy](https://ntfy.sh), Slack, Discord, Telegram and webhook contacts, attached per monitor
 - Down, up, expiry and test alerts
+- A weekly uptime report every Monday at 07:00 UTC to the enabled email contacts: uptime, incidents and downtime per monitor over 7 days
 
 ### Agent integration
 
@@ -123,8 +124,13 @@ docker run --rm monitor-uptime ./monitor-uptime key:generate --show
 
 Then set a PostgreSQL password in both `POSTGRES_PASSWORD` and `DATABASE_URL`, and `APP_URL` to the public address. Optional settings:
 
-- Email alerts: `MAIL_MAILER` and its credentials (for example `resend` with `RESEND_API_KEY`), `MAIL_FROM_ADDRESS`
+- Email alerts: `MAIL_MAILER` and its key, plus `MAIL_FROM_ADDRESS` on a domain verified with the provider:
+  - `brevo` with `BREVO_API_KEY` (a transactional email key; Brevo disables keys unused for 90 days, which the weekly report prevents)
+  - `resend` with `RESEND_API_KEY`
+  - `log` writes emails to the logs instead of sending them
 - Telegram alerts: `TELEGRAM_BOT_TOKEN`
+
+Behind a reverse proxy, the app only trusts `X-Forwarded-*` headers from the proxy network set in `src/app.rs` (`trust_proxies`, currently `10.0.1.0/24`, the Dokploy network). Change it to your proxy's network, or redirects fall back to `http://` and the browser blocks the login.
 
 Start the stack:
 
@@ -137,6 +143,25 @@ Create the admin account:
 ```bash
 docker compose -f docker-compose.prod.yml exec app ./monitor-uptime user:create
 ```
+
+### Prebuilt image
+
+Every push to `main` and `dev` publishes `ghcr.io/anthonymarcelin/monitor-uptime` on GitHub Container Registry, tagged with the branch name, `sha-<commit>` and, for a `v*` tag, the version (`1.0.0`). The package is public, so you can skip the build and pull it.
+
+### Dokploy
+
+`docker-compose.dokploy.yml` runs the published image on [Dokploy](https://dokploy.com):
+
+1. Create a Compose service from this repository's Git URL, with `docker-compose.dokploy.yml` as the compose path.
+2. In its environment, set the variables of `.env.production.example` (without `POSTGRES_*`: the database is your own, through `DATABASE_URL`) and `IMAGE_TAG`, for example `main` or `1.0.0`. Keep "Create Environment File" on: the services read that `.env`.
+3. Add the domain on the `app` service, port 8000. Dokploy's Traefik handles HTTPS.
+4. Deploy, then create the admin account from the `app` container's terminal: `./monitor-uptime user:create`.
+
+To redeploy on every merge into `main`, the release workflow calls Dokploy's API after publishing the image. It needs two repository secrets: `DOKPLOY_API_KEY` (from Dokploy, Settings, Profile, API/CLI) and `DOKPLOY_COMPOSE_ID`. The Dokploy address is set in `.github/workflows/release.yml`.
+
+### Watch the watcher
+
+monitor-uptime cannot alert you about its own outage. Check `GET /up` from another machine, for example a scheduled n8n workflow or a cron job that sends an email after two failures in a row.
 
 ## Agent integration
 
@@ -200,7 +225,7 @@ npm run types:check
 npm run check
 ```
 
-Design references live in `PRODUCT.md` (product context) and `docs/design/` (page specs and logo).
+Design references live in `PRODUCT.md` (product context) and `docs/design/` (page specs and logo). `AGENTS.md` and `.agents/skills/` come from the Laravel for Rust starter: they still describe its React frontend, the app itself uses Vue.
 
 ## License
 
