@@ -1,4 +1,5 @@
 use app::models::{Monitor, User};
+use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -368,6 +369,7 @@ fn form_with_guards<'a>(required: &'a str, forbidden: &'a str, min_bytes: &'a st
 
 #[laravel::test]
 async fn content_guards_are_saved_from_the_form(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("example.com", "<button>Add to cart</button>");
     let user = create_account().await?;
 
     app.post("/monitors")
@@ -465,6 +467,96 @@ async fn down_confirmations_are_saved_from_the_form(app: Application) -> laravel
         .assert_redirect_to("/monitors");
 
     assert_eq!(Monitor::find_or_fail(monitor.id).await?.down_confirmations, 5);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_required_keyword_missing_from_the_page_is_refused(app: Application) -> laravel::Result<()> {
+    // The page as the server sends it: the visible text is added later by JavaScript.
+    let _http = client::fake().with("example.com", r#"<div id="root"></div>"#);
+    let user = create_account().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .from("/monitors/create")
+        .form(form_with_guards("Pratiques", "", ""))
+        .await
+        .assert_redirect_back_with_errors(&["required_keyword"]);
+
+    assert!(Monitor::all().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_forbidden_keyword_already_on_the_page_is_refused(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("example.com", "<p>Fatal error</p>");
+    let user = create_account().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .from("/monitors/create")
+        .form(form_with_guards("", "fatal ERROR", ""))
+        .await
+        .assert_redirect_back_with_errors(&["forbidden_keyword"]);
+
+    assert!(Monitor::all().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn keywords_are_kept_when_the_page_cannot_be_loaded(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("example.com", client::failed_connection());
+    let user = create_account().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .form(form_with_guards("Add to cart", "", ""))
+        .await
+        .assert_redirect_to("/monitors");
+
+    let monitor = Monitor::query().first().await?.expect("a monitor was created");
+    assert_eq!(monitor.required_keyword.as_deref(), Some("Add to cart"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn keywords_are_not_checked_on_an_error_page(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("example.com", client::response().status(503).body("Maintenance"));
+    let user = create_account().await?;
+
+    app.post("/monitors")
+        .acting_as(&user)
+        .form(form_with_guards("Add to cart", "", ""))
+        .await
+        .assert_redirect_to("/monitors");
+
+    assert_eq!(Monitor::all().await?.len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unchanged_keywords_are_not_checked_again_on_edit(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("example.com", "<p>Something else</p>");
+    let user = create_account().await?;
+    let monitor = create!(Monitor {
+        name: "Shop",
+        url: "https://example.com",
+        required_keyword: Some("Add to cart"),
+    })
+    .await?;
+
+    app.put(format!("/monitors/{}", monitor.id))
+        .acting_as(&user)
+        .form(form_with_guards("Add to cart", "", ""))
+        .await
+        .assert_redirect_to("/monitors");
+
+    http.assert_sent_count(0);
 
     Ok(())
 }

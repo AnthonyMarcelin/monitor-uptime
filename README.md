@@ -2,6 +2,8 @@
 
 A self-hosted uptime monitor. The goal is full feature parity with UptimeRobot, paid tiers included: every feature unlocked, no limits on monitors, intervals or history, and no upsell anywhere in the UI.
 
+![Monitor list with uptime, latest incidents and 24 h bars](docs/screenshot.webp)
+
 ## Features
 
 ### Monitoring

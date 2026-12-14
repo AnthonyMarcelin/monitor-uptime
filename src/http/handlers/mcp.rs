@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::http::handlers::api;
 use crate::http::handlers::monitors::{self, MonitorForm};
 use crate::models::{AlertContact, ApiKey, Monitor, MonitorGroup};
+use crate::services::Checker;
 
 const MODERN_VERSIONS: [&str; 1] = ["2026-07-28"];
 const LEGACY_VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -398,6 +399,7 @@ async fn create_monitor(raw: Value) -> Result<Value, String> {
         "alert_contact_ids": enabled_contacts,
     });
     let form = validated_form(defaults, raw).await?;
+    keywords_on_page(&form, None).await?;
     let monitor = monitors::create_monitor(&form)
         .await
         .map_err(|error| error.to_string())?;
@@ -422,6 +424,7 @@ async fn update_monitor(raw: Value) -> Result<Value, String> {
         changes.remove("id");
     }
     let form = validated_form(current, changes).await?;
+    keywords_on_page(&form, Some(&monitor)).await?;
     monitors::update_monitor(&mut monitor, &form)
         .await
         .map_err(|error| error.to_string())?;
@@ -445,6 +448,19 @@ async fn resume_monitor(raw: Value) -> Result<Value, String> {
         .map_err(|error| error.to_string())?;
 
     detail(&find_monitor(&raw).await?).await
+}
+
+async fn keywords_on_page(form: &MonitorForm, current: Option<&Monitor>) -> Result<(), String> {
+    let problems = monitors::keyword_problems(form, current, &Checker::default()).await;
+    if problems.is_empty() {
+        return Ok(());
+    }
+    let messages: Vec<String> = problems
+        .into_iter()
+        .map(|(field, message)| format!("{field}: {message}"))
+        .collect();
+
+    Err(format!("The monitor is not valid. {}", messages.join(" ")))
 }
 
 async fn validated_form(base: Value, changes: Value) -> Result<MonitorForm, String> {
