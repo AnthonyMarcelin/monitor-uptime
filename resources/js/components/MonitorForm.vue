@@ -619,7 +619,7 @@ function submit() {
                 >
                     {{
                         form.errors.required_keyword ??
-                        'Down if this text is missing from the page. Case does not matter.'
+                        'Down if this text is missing from the page source (view-source:), which may differ from what the browser shows. Case does not matter.'
                     }}
                 </p>
             </div>

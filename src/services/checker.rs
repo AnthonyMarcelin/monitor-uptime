@@ -175,6 +175,19 @@ impl Checker {
         }
     }
 
+    /// Fetches a page the way HTTP checks do. Returns its status and body, or `None` when the
+    /// request fails.
+    pub async fn fetch(&self, url: &str, follow_redirects: bool, timeout_seconds: i32) -> Option<(i16, String)> {
+        let client = if follow_redirects {
+            &self.following
+        } else {
+            &self.not_following
+        };
+        let response = client.get(url).timeout(timeout_seconds.seconds()).await.ok()?;
+
+        Some((response.status().as_u16() as i16, response.text().into_owned()))
+    }
+
     pub async fn check(&self, monitor: &Monitor) -> CheckResult {
         let Some(url) = monitor.url.as_deref() else {
             return CheckResult::failed("The monitor has no URL".to_string());
@@ -218,7 +231,7 @@ impl Checker {
     }
 }
 
-fn contains_ignoring_case(body: &str, keyword: &str) -> bool {
+pub fn contains_ignoring_case(body: &str, keyword: &str) -> bool {
     body.to_lowercase().contains(&keyword.to_lowercase())
 }
 

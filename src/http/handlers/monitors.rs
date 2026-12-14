@@ -3,6 +3,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
+use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 
 use crate::http::handlers::heartbeats;
@@ -12,6 +13,7 @@ use crate::models::{AlertContact, Check, DnsRecordType, Incident, Monitor, Monit
 use crate::monitor_detail::{DetailFilters, latency, uptimes};
 use crate::monitor_rows::{ListFilters, Window, latest_incidents, monitor_rows, overview};
 use crate::monitor_state::heartbeat_deadline;
+use crate::services::{Checker, contains_ignoring_case};
 
 #[laravel::input(fills = Monitor)]
 #[validate(authenticated)]
@@ -237,7 +239,8 @@ pub async fn create() -> laravel::Result<Page> {
     Ok(inertia::render("monitors/Create", props! { contacts, groups }))
 }
 
-pub async fn store(Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+pub async fn store(checker: Inject<Checker>, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+    reject_keyword_problems(keyword_problems(&form, None, &checker).await)?;
     create_monitor(&form).await?;
 
     Ok(redirect!(index))
@@ -279,10 +282,94 @@ pub async fn edit(monitor: Monitor) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn update(mut monitor: Monitor, Valid(form): Valid<MonitorForm>) -> laravel::Result<Redirect> {
+pub async fn update(
+    mut monitor: Monitor,
+    checker: Inject<Checker>,
+    Valid(form): Valid<MonitorForm>,
+) -> laravel::Result<Redirect> {
+    reject_keyword_problems(keyword_problems(&form, Some(&monitor), &checker).await)?;
     update_monitor(&mut monitor, &form).await?;
 
     Ok(redirect!(index))
+}
+
+/// Checks the keywords against the page as it is now, so a keyword that checks would never find
+/// is refused on save instead of reporting the monitor down. Only runs when the URL or a keyword
+/// changed, and lets the save through when the page cannot be loaded or answers with an
+/// unaccepted status.
+pub async fn keyword_problems(
+    form: &MonitorForm,
+    current: Option<&Monitor>,
+    checker: &Checker,
+) -> Vec<(&'static str, String)> {
+    let required = form
+        .required_keyword
+        .as_deref()
+        .map(str::trim)
+        .filter(|keyword| !keyword.is_empty());
+    let forbidden = form
+        .forbidden_keyword
+        .as_deref()
+        .map(str::trim)
+        .filter(|keyword| !keyword.is_empty());
+    let Some(url) = form.monitor_url() else {
+        return Vec::new();
+    };
+    if required.is_none() && forbidden.is_none() {
+        return Vec::new();
+    }
+    let unchanged = current.is_some_and(|monitor| {
+        monitor.url.as_deref() == Some(url.as_str())
+            && monitor.follow_redirects == form.follow_redirects
+            && monitor.required_keyword.as_deref() == required
+            && monitor.forbidden_keyword.as_deref() == forbidden
+    });
+    if unchanged {
+        return Vec::new();
+    }
+
+    let timeout_seconds = form.timeout_seconds.clamp(1, 10);
+    let Some((status, body)) = checker.fetch(&url, form.follow_redirects, timeout_seconds).await else {
+        return Vec::new();
+    };
+    if !(form.status_code_min..=form.status_code_max).contains(&status) {
+        return Vec::new();
+    }
+
+    let mut problems = Vec::new();
+    if let Some(keyword) = required
+        && !contains_ignoring_case(&body, keyword)
+    {
+        problems.push((
+            "required_keyword",
+            format!(
+                "\"{keyword}\" is not in the page this URL returns right now, so the monitor would be down. \
+                 If the site builds its text with JavaScript, checks do not see it: pick a word from the page source (view-source:)."
+            ),
+        ));
+    }
+    if let Some(keyword) = forbidden
+        && contains_ignoring_case(&body, keyword)
+    {
+        problems.push((
+            "forbidden_keyword",
+            format!("\"{keyword}\" is already on the page this URL returns, so the monitor would be down."),
+        ));
+    }
+
+    problems
+}
+
+fn reject_keyword_problems(problems: Vec<(&'static str, String)>) -> laravel::Result<()> {
+    if problems.is_empty() {
+        return Ok(());
+    }
+    let mut errors = InvalidInput::new();
+    for (field, message) in problems {
+        errors.add(field, message);
+    }
+
+    Err(errors.into())
 }
 
 pub async fn update_monitor(monitor: &mut Monitor, form: &MonitorForm) -> laravel::Result<()> {

@@ -510,3 +510,29 @@ async fn agents_can_list_alert_contacts(app: Application) -> laravel::Result<()>
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_keyword_missing_from_the_page_is_refused(app: Application) -> laravel::Result<()> {
+    let _http = laravel::http::client::fake().with("example.com", r#"<div id="root"></div>"#);
+    create_key().await?;
+
+    let response = app
+        .post("/api/mcp")
+        .token(WRITE_TOKEN)
+        .json(call(
+            "create_monitor",
+            json!({ "name": "Acme", "url": "https://example.com", "required_keyword": "Book now" }),
+        ))
+        .await;
+    let body = response.json();
+    let text = body["result"]["content"][0]["text"].as_str().unwrap_or_default();
+
+    assert_eq!(body["result"]["isError"], true);
+    assert!(
+        text.contains("required_keyword") && text.contains("view-source"),
+        "{text}"
+    );
+    assert!(Monitor::all().await?.is_empty());
+
+    Ok(())
+}
